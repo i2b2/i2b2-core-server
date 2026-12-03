@@ -47,7 +47,6 @@ public class QueryResultPatientCountGenerator extends CRCDAO implements
 		List<String> roles = (List<String>) param.get("Roles");
 		int obfucatedRecordCount = (Integer) param.get("ObfuscatedRecordCount");
 		int recordCount = (Integer) param.get("RecordCount");
-		String resultTypeName = (String) param.get("ResultOptionName");
 		Boolean queryWithoutTempTableFlag = (Boolean) param
 				.get("QueryWithoutTempTableFlag");
 		boolean dataObfusRole = (Boolean)param.get("ObfuscatedRoleFlag");
@@ -106,10 +105,8 @@ public class QueryResultPatientCountGenerator extends CRCDAO implements
 					.getPatientSetResultDAO();
 
 			
-			IQueryResultTypeDao resultTypeDao = sfDAOFactory
-					.getQueryResultTypeDao();
-
-			QtQueryResultType resultType = resultTypeDao.getQueryResultTypeByName(resultTypeName);
+			QtQueryResultType resultType = resultInstanceDao.getResultInstanceById(resultInstanceId)
+					.getQtQueryResultType();
 
 			String queryName = sfDAOFactory
 					.getQueryMasterDAO()

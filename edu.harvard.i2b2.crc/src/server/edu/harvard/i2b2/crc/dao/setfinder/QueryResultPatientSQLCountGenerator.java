@@ -308,9 +308,8 @@ public class QueryResultPatientSQLCountGenerator extends CRCDAO implements IResu
 
 				
 
-				IQueryResultTypeDao resultTypeDao = sfDAOFactory.getQueryResultTypeDao();
-				
-				QtQueryResultType resultType = resultTypeDao.getQueryResultTypeByName(resultTypeName);
+				QtQueryResultType resultType = resultInstanceDao.getResultInstanceById(resultInstanceId)
+						.getQtQueryResultType();
 				// add "(Obfuscated)" in the description
 				//description = resultTypeList.get(0)
 				//		.getDescription()

@@ -420,9 +420,8 @@ public class QueryResultGenerator extends CRCDAO implements IResultGenerator {
 					.getPatientSetResultDAO();
 
 			
-			IQueryResultTypeDao resultTypeDao = sfDAOFactory.getQueryResultTypeDao();
-
-			QtQueryResultType resultType = resultTypeDao.getQueryResultTypeByName(resultTypeName);
+			QtQueryResultType resultType = resultInstanceDao.getResultInstanceById(resultInstanceId)
+					.getQtQueryResultType();
 
 			// add "(Obfuscated)" in the description
 			//description = resultTypeList.get(0)

@@ -381,6 +381,7 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 		}
 
 		Connection conn = null;
+		boolean postgresTotalnumTransaction = false;
 		jt = new JdbcTemplate(dataSource);
 
 		String spName = "RunTotalNum";
@@ -485,6 +486,14 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 			{
 				value = "call  " +  dataSchema + spName + " ('observation_fact','" + dataSchemaNoDot +"','@','N','" + cdm + "','" + ontology + "','1')";
 				conn.setAutoCommit(false);
+				postgresTotalnumTransaction = true;
+				if (!dataSchemaNoDot.isEmpty()) {
+					try (PreparedStatement searchPath = conn.prepareStatement(
+							"select pg_catalog.set_config('search_path', pg_catalog.quote_ident(?), true)")) {
+						searchPath.setString(1, dataSchemaNoDot);
+						searchPath.execute();
+					}
+				}
 			}
 
 			log.error("SQL to run: " + value);
@@ -531,6 +540,10 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 				}
 			}
 
+			if (postgresTotalnumTransaction) {
+				conn.commit();
+				postgresTotalnumTransaction = false;
+			}
 		} catch (SQLException sqlEx) {
 			PMServiceDriver.setProjectParam(param.getId() ,"A",
 					"AUTOSUGGEST_INDEX_STATUS", "ERROR", securityType, projectInfo,
@@ -555,6 +568,13 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 			}
 			throw new I2B2Exception("Error: ", e);
 		} finally {
+			if (postgresTotalnumTransaction) {
+				try {
+					conn.rollback();
+				} catch (SQLException rollbackError) {
+					log.warn("Could not roll back PostgreSQL Totalnum", rollbackError);
+				}
+			}
 			if (resultSet != null)
 				resultSet.close();
 			if (callStmt != null)

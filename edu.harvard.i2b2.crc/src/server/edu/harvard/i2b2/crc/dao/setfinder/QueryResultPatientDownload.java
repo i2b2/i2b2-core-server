@@ -459,55 +459,13 @@ public class QueryResultPatientDownload extends CRCDAO implements IResultGenerat
 					file.getParentFile().mkdirs();
 
 
-					FileWriter fileWriter = new FileWriter(file, true); 
-					CSVWriter writer = null;
-					try {
-
+					// Keep each writer scoped to its own file; close before packaging the export.
+					try (FileWriter fileWriter = new FileWriter(file, true);
+							CSVWriter writer = new CSVWriter(fileWriter, separator, quotechar, escapechar, Character.toString(lineEnd))) {
 						if (resultSet == null)
 							throw new Exception("Empty Resultset");
-
-						
-						 writer = new  CSVWriter(fileWriter, separator,  quotechar,  escapechar,  Character.toString(lineEnd)); //, recordCount, true)) {
-
-						 /*
-					       ResultSetMetaData metaData = resultSet.getMetaData();
-					        int columnCount = metaData.getColumnCount();
-					       // List<String[]> rowList = new ArrayList<>();
-
-					        int counter = 0;
-						 while (resultSet.next()) {
-					            String[] row = new String[columnCount];
-					            for (int i = 1; i <= columnCount; i++) {
-					                // Mapping everything safely to a String representation
-					                Object obj = resultSet.getObject(i);
-					                row[i - 1] = (obj != null) ? obj.toString() : "";
-					            }
-					            counter++;
-					            writer.writeNext(row);
-					            //rowList.add(row);
-					            
-					            if (counter > fetchSize)
-					            {
-					            	log.info("Counter is " + counter);
-					            	writer.flushQuietly();
-					            	counter = 0;
-					            }
-					        }
-						 */
 						rowCount = writer.writeAll(resultSet, true);
-
-
-
-					} catch (Exception e)
-					{
-						e.printStackTrace();
 					} finally {
-						
-						if (writer != null)
-							writer.flush();
-
-						
-						//logFile += writer.getLog();
 						if (resultSet != null && !resultSet.isClosed())
 							resultSet.close();
 						resultSet = null;
@@ -519,10 +477,6 @@ public class QueryResultPatientDownload extends CRCDAO implements IResultGenerat
 						if (conn != null && !conn.isClosed())
 							conn.close();
 						conn = null;
-
-						writer = null;
-
-
 					}
 
 					// if RPDO than save the RPDO table
@@ -568,35 +522,19 @@ public class QueryResultPatientDownload extends CRCDAO implements IResultGenerat
 							resultSet = null;
 							resultSet = stmt.executeQuery();
 
-							fileWriter = new FileWriter(p.getParent().toString()  + File.separator +  resultInstanceId + "_Definition_For_" + param.get("ResultNameDescription") + ".csv", true); 
-
-							 writer = null;
-							try {
-								writer = new  CSVWriter(fileWriter, separator,  quotechar,  escapechar,  Character.toString(lineEnd)); //, recordCount, false)) {
-								//CSVWriter(fileName)) {
-
+							try (FileWriter fileWriter = new FileWriter(p.getParent().toString() + File.separator + resultInstanceId
+									+ "_Definition_For_" + param.get("ResultNameDescription") + ".csv", true);
+									CSVWriter writer = new CSVWriter(fileWriter, separator, quotechar, escapechar, Character.toString(lineEnd))) {
 								rowCount = writer.writeAll(resultSet, true);
-
-							}	 catch (Exception e)
-							{
-								e.printStackTrace();
-							}
-							finally {
-								writer.flush();
-									}
-								//logFile += writer.getLog();
-								if (resultSet != null  && !resultSet.isClosed())
+							} finally {
+								if (resultSet != null && !resultSet.isClosed())
 									resultSet.close();
-								if (stmt != null  && !stmt.isClosed())
+								if (stmt != null && !stmt.isClosed())
 									stmt.close();
-								if (callStmt != null  && !callStmt.isClosed())
+								if (callStmt != null && !callStmt.isClosed())
 									callStmt.close();
+							}
 
-								if (writer != null)
-									writer.flush();
-								//if (fileWriter != null)
-								//	fileWriter.close();
-								//sfDAOFactory.getDataSource().getConnection().commit(); // Close the transaction (needed for Oracle and Postgres)
 							}
 						
 					}
