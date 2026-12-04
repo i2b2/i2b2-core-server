@@ -32,12 +32,9 @@ import edu.harvard.i2b2.common.exception.I2B2Exception;
 import edu.harvard.i2b2.common.util.ServiceLocator;
 import edu.harvard.i2b2.common.util.jaxb.JAXBUtil;
 import edu.harvard.i2b2.crc.dao.DAOFactoryHelper;
-import edu.harvard.i2b2.crc.dao.IDAOFactory;
-import edu.harvard.i2b2.crc.dao.SetFinderDAOFactory;
 import edu.harvard.i2b2.crc.dao.setfinder.IQueryInstanceDao;
 import edu.harvard.i2b2.crc.datavo.CRCJAXBUtil;
 import edu.harvard.i2b2.crc.datavo.db.DataSourceLookup;
-import edu.harvard.i2b2.crc.datavo.db.QtQueryInstance;
 import edu.harvard.i2b2.crc.datavo.i2b2message.InfoType;
 import edu.harvard.i2b2.crc.datavo.i2b2message.PollingUrlType;
 import edu.harvard.i2b2.crc.datavo.i2b2message.RequestHeaderType;
@@ -95,106 +92,40 @@ public class QueryManagerBeanUtil {
 			String generatedSql, String sessionId, String queryInstanceId,
 			String patientSetId, String xmlRequest, long timeout)
 					throws Exception {
-		String status = null;
-		int queryResultInstanceId = 0;
-
-		log.debug("in testSend");
-		QueryProcessorUtil qpUtil = QueryProcessorUtil.getInstance();
-		ServiceLocator serviceLocator = ServiceLocator.getInstance();
-	
-
 		long waitTime = getTimeout(xmlRequest);
-
 		ExecRunnable exec = new ExecRunnable();
-
 		exec.execute(generatedSql, queryInstanceId, patientSetId, xmlRequest,
 				domainId, projectId, ownerId, waitTime);
 
+		Thread worker = new Thread(() -> exec.runWithRetryHandoff(() -> {
+			IQueryInstanceDao dao = new DAOFactoryHelper(domainId, projectId, ownerId)
+					.getDAOFactory().getSetFinderDAOFactory().getQueryInstanceDAO();
+			dao.transitionBatchMode(queryInstanceId, RUNNING, MEDIUM_QUEUE);
+		}));
+		worker.start();
+		return waitForResult(exec, worker, waitTime, queryInstanceId);
+	}
 
-		Thread t = new Thread(exec);
-
-
-		synchronized (t) {
-			t.start();
-
-			try {
-				//if (waitTime > 0) {
-				//	t.wait(waitTime);
-				//} else {
-				//	t.wait();
-				//}
-				
-				// the exec is running for time  = request timeout (waitTime)
-				// wait a little longer (+10 seconds) to give exec chance to finish before deciding about queue
-			//	long waitTimePlus = waitTime + 10 ;
-				long startTime = System.currentTimeMillis(); 
-				long deltaTime = -1; 
-				while((exec.isJobCompleteFlag() == false)&& (deltaTime < waitTime)){ 
-					if (waitTime > 0) { 
-						t.wait(waitTime - deltaTime); 
-						deltaTime = System.currentTimeMillis() - startTime; 
-					} else { 
-						t.wait(); 
-					} 
-				} 
-				
-				if (exec.isJobCompleteFlag() == false) {
-					String timeOuterror = "Result waittime millisecond <result_waittime_ms> :" +
-					waitTime +
-					" elapsed, setting to next queue";
-					log.debug(timeOuterror);
-					
-					DAOFactoryHelper daoFactoryHelper = new DAOFactoryHelper(
-    						domainId, projectId, ownerId);
-
-					IDAOFactory daoFactory = daoFactoryHelper.getDAOFactory();
-
-    				SetFinderDAOFactory sfDAOFactory = daoFactory
-    						.getSetFinderDAOFactory();
-    				//DataSourceLookup dsLookup = sfDAOFactory.getDataSourceLookup();
-    	
-					IQueryInstanceDao queryInstanceDao = sfDAOFactory
-							.getQueryInstanceDAO();
-    				QtQueryInstance queryInstance = queryInstanceDao
-							.getQueryInstanceByInstanceId(queryInstanceId);
-		
-    				queryInstance.setBatchMode(MEDIUM_QUEUE);
-					//queryInstance.setEndDate(new Date(System
-					//		.currentTimeMillis()));
-					queryInstanceDao.update(queryInstance, false);
-					
-					log.debug("QMgrBean: Set interactive query to MEDIUM Queue; status = running");
-							Map returnMap = new HashMap();
-							returnMap.put(QUERY_STATUS_PARAM, "RUNNING");
-							int id =  Integer.parseInt(queryInstanceId);
-							returnMap.put(QT_QUERY_RESULT_INSTANCE_ID_PARAM, id);
-							return returnMap;
-    				//throw new Exception("Timed Out, setting to MEDIUM Queue");
-				} 
+	static Map waitForResult(ExecRunnable exec, Thread worker, long waitTime, String queryInstanceId)
+			throws I2B2Exception {
+		try {
+			if (waitTime > 0) {
+				worker.join(waitTime);
+			} else {
+				worker.join();
 			}
-			catch (InterruptedException e) {
-				log.error("Error in thread: " + e.getMessage());
-
-				e.printStackTrace();
-				throw new I2B2Exception("Thread error while running CRC job " 
-						, e);
-			} finally {
-				
-			//	t.interrupt();
-				//exec = null;
-				t = null;
-			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new I2B2Exception("Thread error while waiting for CRC job", e);
 		}
 
-		//		closeAll(sender, null, conn, session);
-		//		closeAll(null, rcvr, conn1, recvSession);
-		// closeAllTopic(rcvr,conn1,recvSession);
-		//MM 
-		//		Map returnMap = new HashMap();
-		//		returnMap.put(QUERY_STATUS_PARAM, status);
-		//		returnMap.put(QT_QUERY_RESULT_INSTANCE_ID_PARAM, queryResultInstanceId);
-		//		return returnMap;
-		return exec.getResult();
+		if (exec.isJobCompleteFlag()) {
+			return exec.getResult();
+		}
+		Map<String, Object> response = new HashMap<>();
+		response.put(QUERY_STATUS_PARAM, "RUNNING");
+		response.put(QT_QUERY_RESULT_INSTANCE_ID_PARAM, Integer.parseInt(queryInstanceId));
+		return response;
 	}
 
 

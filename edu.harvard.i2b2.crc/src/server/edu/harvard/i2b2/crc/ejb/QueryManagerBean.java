@@ -172,7 +172,7 @@ public class QueryManagerBean{ // implements SessionBean {
 			String groupId = userType.getGroup();
 			String queryInstanceId = queryInstanceDao.createQueryInstance(
 					queryMasterId, userId, groupId,
-					"QUEUED", 5);
+					QueryManagerBeanUtil.PROCESSING, 2);
 			//					QueryExecutorMDB.SMALL_QUEUE, 5);
 			//log.debug("New Query instance id " + queryInstanceId);
 
@@ -204,13 +204,6 @@ public class QueryManagerBean{ // implements SessionBean {
 				//		+ "] for query instance= " + queryInstanceId);
 			}
 
-			// tm.commit();
-			//			transaction.commit();
-			QtQueryInstance queryInstance = queryInstanceDao
-					.getQueryInstanceByInstanceId(queryInstanceId);
-
-
-			queryInstance.setBatchMode(QueryManagerBeanUtil.PROCESSING);
 			log.debug("getting responsetype");
 			ResultResponseType responseType = executeSqlInQueue(
 					dsLookupInput.getDomainId(),
@@ -240,13 +233,6 @@ public class QueryManagerBean{ // implements SessionBean {
 			// set query master
 			masterInstanceResultType.setQueryMaster(queryMasterType);
 
-			// fetch query instance by queryinstance id and build response
-			//QtQueryInstance queryInstance = queryInstanceDao
-			//		.getQueryInstanceByInstanceId(queryInstanceId);
-			QueryInstanceType queryInstanceType = PSMFactory
-					.buildQueryInstanceType(queryInstance);
-			// set query instance
-			masterInstanceResultType.setQueryInstance(queryInstanceType);
 			// set status
 			masterInstanceResultType.setStatus(responseType.getStatus());
 
@@ -258,134 +244,13 @@ public class QueryManagerBean{ // implements SessionBean {
 			log.debug("Size of result when called thru ejb "
 					+ responseType1.getQueryResultInstance().size());
 
-			//If query result instanace -> query_status_type is processing that set QUEUE
-			//Determine if any resultinstance is type ERROR or PROCSSING
-			boolean processing = false;
-			boolean error = false;
-			if (responseType1.getQueryResultInstance() != null) 
-				for (QueryResultInstanceType resultType :responseType1.getQueryResultInstance())
-				{
-					if (resultType.getQueryStatusType().getStatusTypeId().equals("1"))
-						processing = true;
-					if (resultType.getQueryStatusType().getStatusTypeId().equals("2"))
-						processing = true;
-					if (resultType.getQueryStatusType().getStatusTypeId().equals("4"))
-						error = true;
-					if (resultType.getQueryStatusType().getStatusTypeId().equals("5"))
-						error = true;
-
-				}
-			/*
-			if (responseType1.getQueryResultInstance() != null && processing== true) //responseType1.getQueryResultInstance().get(0).getQueryStatusType().getStatusTypeId().equals("2"))
-			{
-				responseType1.getQueryResultInstance().get(0).getQueryStatusType().setStatusTypeId("1");			
-				responseType1.getQueryResultInstance().get(0).getQueryStatusType().setName("QUEUED");
-				responseType1.getQueryResultInstance().get(0).getQueryStatusType().setDescription("WAITING IN QUEUE TO START PROCESS");
-				StatusType stype = new StatusType();
-				Condition e = new Condition();
-				e.setType("RUNNING");
-				e.setValue("RUNNING");
-				stype.getCondition().add(e);
-				responseType1.setStatus(stype);
-			} else 
-			 */
-			if 	(responseType1.getQueryResultInstance() != null && error == false && processing == false) //responseType1.getQueryResultInstance().get(0).getQueryStatusType().getStatusTypeId().equals("3"))
-			{
-				//	QueryStatusTypeType status = queryInstanceType.getQueryStatusType();
-				//	status.setStatusTypeId("3");
-				//	status.setDescription("FINISHED");
-				//	status.setName("FINISHED");
-				//	queryInstanceType.setQueryStatusType(status);
-
-				QtQueryStatusType status1 = queryInstance.getQtQueryStatusType();
-				status1.setStatusTypeId(3);
-				status1.setName("DONE");
-				status1.setDescription("DONE");
-				queryInstance.setQtQueryStatusType(status1);
-				//masterInstanceResultType.setQueryInstance(queryInstanceType);
-
-
-				if  (queryMaster.getMasterTypeCd() != null && queryMaster.getMasterTypeCd().equals("EXPORT"))
-					queryInstance.setBatchMode(QueryManagerBeanUtil.SUBMITTED);
-				else
-					queryInstance.setBatchMode(QueryManagerBeanUtil.FINISHED);
-				//queryInstance.setQueryInstanceId("3");
-
-				queryInstance.setEndDate(new Date(System
-						.currentTimeMillis()));
-				queryInstanceDao.update(queryInstance, true);
-			} else if 	(responseType1.getQueryResultInstance() != null && error == true) //responseType1.getQueryResultInstance().get(0).getQueryStatusType().getStatusTypeId().equals("4"))
-			{
-
-				//			QueryStatusTypeType status = queryInstanceType.getQueryStatusType();
-				//			status.setStatusTypeId("4");
-				//			status.setDescription("ERROR");
-				//			status.setName("ERROR");
-				//			queryInstanceType.setQueryStatusType(status);
-				//			QtQueryStatusType status1 = queryInstance.getQtQueryStatusType();
-				//			status1.setStatusTypeId(4);
-				//			status1.setName("ERROR");
-				//			status1.setDescription("ERROR");
-				//			queryInstance.setQtQueryStatusType(status1);
-
-				queryInstance.setBatchMode(QueryManagerBeanUtil.ERROR);
-				queryInstance.setEndDate(new Date(System
-						.currentTimeMillis()));
-				queryInstanceDao.update(queryInstance, false);
-				//SKIP this one and goto MEDIUM Queue
-				/* */
-
-			} else if (processing == true) //queryInstance.getBatchMode().equals("PROCESSING"))
-			{
-				QueryStatusTypeType status = queryInstanceType.getQueryStatusType();
-
-				status.setStatusTypeId("10");
-				status.setDescription("TIMEDOUT");
-				status.setName("TIMEDOUT");
-				queryInstanceType.setQueryStatusType(status);
-
-				QtQueryStatusType status1 = queryInstance.getQtQueryStatusType();
-				status1.setStatusTypeId(10);
-				status1.setName("TIMEDOUT");
-				status1.setDescription("TIMEDOUT");
-
-				queryInstance.setQtQueryStatusType(status1);
-
-				queryInstance.setBatchMode("MEDIUM_QUEUE");
-				queryInstance.setEndDate(null);
-				queryInstanceDao.update(queryInstance, false);
-
-				responseType1.getQueryResultInstance().get(0).setQueryStatusType(status);
-
-			} else if 	(responseType1.getQueryResultInstance() != null && error == true) //responseType1.getQueryResultInstance().get(0).getQueryStatusType().getStatusTypeId().equals("5"))
-			{
-
-				// why does 5 (incomplete) become error?	
-				queryInstance.setBatchMode(QueryManagerBeanUtil.ERROR);
-
-				//	QueryStatusTypeType status = queryInstanceType.getQueryStatusType();
-				//	status.setStatusTypeId("4");
-				//	status.setDescription("ERROR");
-				//	status.setName("ERROR");
-				//	queryInstanceType.setQueryStatusType(status);
-
-				QtQueryStatusType status1 = queryInstance.getQtQueryStatusType();
-				status1.setStatusTypeId(4);
-				status1.setName("ERROR");
-				status1.setDescription("ERROR");
-				queryInstance.setQtQueryStatusType(status1);
-				queryInstance.setEndDate(new Date(System
-						.currentTimeMillis()));
-				queryInstanceDao.update(queryInstance, false);
-			}
 			// set result instance
 			masterInstanceResultType.getQueryResultInstance().addAll(
 					responseType1.getQueryResultInstance());
 
-			//refresh the queryInstance to reflect the updates above
-			QueryInstanceType queryInstanceType2 = PSMFactory
-					.buildQueryInstanceType(queryInstance);
-			// set query instance
+			// The worker owns execution status. Read it after loading the result rows.
+			QueryInstanceType queryInstanceType2 = PSMFactory.buildQueryInstanceType(
+					queryInstanceDao.getQueryInstanceByInstanceId(queryInstanceId));
 			masterInstanceResultType.setQueryInstance(queryInstanceType2);
 
 

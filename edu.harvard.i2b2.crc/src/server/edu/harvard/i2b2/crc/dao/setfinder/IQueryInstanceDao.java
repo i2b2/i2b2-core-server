@@ -45,6 +45,9 @@ public interface IQueryInstanceDao {
 	 */
 	public QtQueryInstance getQueryInstanceByInstanceId(String queryInstanceId);
 
+	/** Move an active query only if it is still in the expected batch mode. */
+	public boolean transitionBatchMode(String queryInstanceId, String expectedMode, String nextMode);
+
 	/**
 	 * Update query instance
 	 * 

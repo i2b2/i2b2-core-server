@@ -74,6 +74,7 @@ public class ExecRunnable implements Runnable{
 
 	private Exception ex = null;
 
+	private String sourceQueue;
 	private String callingMDBName = QueryManagerBeanUtil.RUNNING, sessionId = "";
 	// default timeout three minutes
 //	int transactionTimeout = 0;
@@ -190,16 +191,14 @@ public class ExecRunnable implements Runnable{
 
 						}
 					} else {
-						// set the query instance batch mode to queue name
-						if (queryInstance.getBatchMode().equals(QueryManagerBeanUtil.MEDIUM_QUEUE))
-							queryInstance.setBatchMode(QueryManagerBeanUtil.MEDIUM_QUEUE_RUNNING);
-						else if (queryInstance.getBatchMode().equals(QueryManagerBeanUtil.LARGE_QUEUE))
-							queryInstance.setBatchMode(QueryManagerBeanUtil.LARGE_QUEUE_RUNNING);
-						else
-							queryInstance.setBatchMode(this.callingMDBName);
-
-						queryInstanceDao.update(queryInstance, false);
-
+						if (sourceQueue != null) {
+							if (!queryInstanceDao.transitionBatchMode(queryInstanceId, sourceQueue, sourceQueue + "_RUNNING")) {
+								return;
+							}
+						} else {
+							queryInstance.setBatchMode(callingMDBName);
+							queryInstanceDao.update(queryInstance, false);
+						}
 						patientSetId = processQueryRequest(
 								transactionTimeout, dsLookup, sfDAOFactory,
 								xmlRequest, sqlString, sessionId,
@@ -221,8 +220,7 @@ public class ExecRunnable implements Runnable{
 		//			String masterType = queryInstanceDao.getQueryDefinition(queryInstance.getQtQueryMaster().getQueryMasterId());
 
 					//  outputString = reqHandler.execute();
-					setJobCompleteFlag(true);
-					log.info("Exec Finished Running Query");
+
 					
 					if (masterType != null && masterType.equals("EXPORT"))
 						queryInstance.setBatchMode(QueryManagerBeanUtil.SUBMITTED);
@@ -243,21 +241,12 @@ public class ExecRunnable implements Runnable{
 					
 					returnMap.put(QueryManagerBeanUtil.QUERY_STATUS_PARAM, "DONE");
 					returnMap.put(QueryManagerBeanUtil.QT_QUERY_RESULT_INSTANCE_ID_PARAM, queryResultInstanceId);
+					setJobCompleteFlag(true);
+					log.info("Exec Finished Running Query");
 				}
 				catch (CRCTimeOutException daoEx) {
-					log.info("Caught query time out");
-					// catch this error and ignore. send general reply message.
-					setJobCompleteFlag(false);
-			// following commented out during transaction timeout fix		
-			//		setJobException(daoEx);
-			//		setJobErrorFlag(true);
-					
-					try {
-						Thread.sleep(10000);
-					} catch (InterruptedException e) {
-						// TODO Auto-generated catch block
-						return;
-					}
+					log.info("Query attempt timed out for instance " + queryInstanceId);
+					setJobException(daoEx);
 
 				} catch (Exception e) {
 					e.printStackTrace();
@@ -300,18 +289,29 @@ public class ExecRunnable implements Runnable{
 
 					log.error("Job Exception: " + getJobException().getMessage());
 					
-					try {
-						Thread.sleep(10000);
-					} catch (InterruptedException e1) {
-						;
-					}
-	
 				}
 			} catch (Exception e) {
 				log.error("Exception", e);
 				
 			}
 
+	}
+
+	@FunctionalInterface
+	interface RetryHandoff {
+		void advance() throws Exception;
+	}
+
+	void runWithRetryHandoff(RetryHandoff handoff) {
+		run();
+		// Execution and its cleanup have returned before another attempt can become eligible.
+		if (getJobException() instanceof CRCTimeOutException && !isJobErrorFlag()) {
+			try {
+				handoff.advance();
+			} catch (Exception e) {
+				log.error("Could not hand off timed-out query instance " + queryInstanceId, e);
+			}
+		}
 	}
 
 	/**/
@@ -325,7 +325,8 @@ public class ExecRunnable implements Runnable{
 
 	public ExecRunnable(String sqlString, String queryInstanceId, String patientSetId ,
 			String xmlRequest, String dsLookupDomainId, String dsLookupProjectId ,
-			String dsLookupOwnerId, String pmXml, int transactionTimeout) throws Exception {
+			String dsLookupOwnerId, String pmXml, int transactionTimeout, String sourceQueue) {
+		this.sourceQueue = sourceQueue;
 
 		this.sqlString = sqlString;
 		this.queryInstanceId =  queryInstanceId;

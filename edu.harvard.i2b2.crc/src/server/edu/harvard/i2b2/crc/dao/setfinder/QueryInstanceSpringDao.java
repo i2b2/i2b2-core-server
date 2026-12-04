@@ -249,6 +249,13 @@ public class QueryInstanceSpringDao extends CRCDAO implements IQueryInstanceDao 
 	}
 	
 
+	@Override
+	public boolean transitionBatchMode(String queryInstanceId, String expectedMode, String nextMode) {
+		String sql = "update " + getDbSchemaName() + "qt_query_instance set batch_mode = ?"
+				+ " where query_instance_id = ? and batch_mode = ? and end_date is null and status_type_id <> 9";
+		return jdbcTemplate.update(sql, nextMode, Integer.parseInt(queryInstanceId), expectedMode) == 1;
+	}
+
 	/**
 	 * Update query instance message
 	 * 

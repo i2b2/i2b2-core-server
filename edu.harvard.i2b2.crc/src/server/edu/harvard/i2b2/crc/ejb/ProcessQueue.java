@@ -257,94 +257,13 @@ public class ProcessQueue implements Runnable{
 
 						if (queryInstanceId != 0 && readTimeoutPropertyValue(queue) > 1) { 
 
-							//logesapi.debug("in ProcessQueue my pmXml is"+ pmXml);
-							ExecRunnable exec = new ExecRunnable(sqlString, Integer.toString(queryInstanceId), null,
-									xmlRequest, dslookup.getDomainId(), projectId, ownerId, pmXml, transactionTimeout);
-							//logesapi.info("STARTING " + queue + " FOR " + queryInstanceId + " " + sqlString + " " + transactionTimeout);
-							
-							Thread t = new Thread(exec);
-
-
-							synchronized (t) {
-								t.start();
-
-								// add 10 sec to waitTime to allow query to finish/time
-								int waitTime = (readTimeoutPropertyValue(queue) + 10 )* 1000;
-							//	int waitTime = (readTimeoutPropertyValue(queue))* 1000;
-								log.info("Waittime for " + queue+ " is  " + waitTime);
-
-								try {
-
-									long startTime = System.currentTimeMillis(); 
-									long deltaTime = -1; 
-									while((exec.isJobCompleteFlag() == false)&& (exec.isJobErrorFlag() == false) && (deltaTime < waitTime)){ 
-
-										if (t.isAlive() == false)
-											log.debug("PQ32 - Job Exception: " + exec.getJobException().getMessage());
-										if (t.isInterrupted() == true)
-											log.debug("PQ42 - Job Exception: " + exec.getJobException().getMessage());
-										
-										if (exec.isJobErrorFlag() == true)
-											log.debug("PQ12 - Job Exception: " + exec.getJobException().getMessage());
-
-										if (exec.getJobException() != null)
-											log.debug("PQ22 - Job Exception: " + exec.getJobException().getMessage());
-										if (waitTime > 0) { 
-									//		log.info("In ExecRunnable Thread QueryId: " +  queryInstanceId + "  Waiting: " + (waitTime - deltaTime));
-											deltaTime = System.currentTimeMillis() - startTime; 
-										} 
-									} 
-									log.debug("Timeout or finish of Thread of queryid " + queryInstanceId  + " in" + queue);
-
-									log.debug("Start queue waiting: " + startTime);
-									log.debug("End queue waiting: " +  System.currentTimeMillis() );
-									log.debug("Delta queue time: " + deltaTime);
-
-
-									if (shouldAdvanceQueue(exec, deltaTime, waitTime)) {
-										String timeOuterror = "Result waittime millisecond <result_waittime_ms> :" +
-												waitTime +
-												" elapsed, setting to next queue after " + queue;
-										log.info(timeOuterror);
-
-										setToNextQueue( dslookup,  projectId,  ownerId, queryInstanceId);
-
-
-									} 
-								}
-								catch (Exception e) {
-									
-									log.error("Error in thread ProcessQueue: " + queue + " " + e.getMessage());
-									if (e.getMessage().startsWith("javax.naming.NameNotFoundException"))
-										break;
-
-									if (!exec.isJobErrorFlag()) {
-										setToNextQueue(dslookup, projectId, ownerId, queryInstanceId);
-									}
-
-									//e.printStackTrace();
-
-								} finally {
-								//	log.debug("Process Queue (runQueus-106-" + queue );
-								log.debug("process queue finally queue : " + queue + " queryInstanceId = " + queryInstanceId);
-									if (t != null) {
-										
-								//		log.info("Process Queue (runQueus-108-" + queue );
-
-									//	t.interrupt();
-										t = null;
-								//		log.info("Thread successfully stopped.");
-									}
-								//	log.info("Process Queue (runQueus-107-" + queue );
-
-									queryInstanceId = 0;
-								}
-
-
-
-							}
+							int queuedId = queryInstanceId;
+							String queuedProject = projectId, queuedOwner = ownerId;
+							ExecRunnable exec = new ExecRunnable(sqlString, Integer.toString(queuedId), null,
+									xmlRequest, dslookup.getDomainId(), queuedProject, queuedOwner, pmXml, transactionTimeout, queue);
+							exec.runWithRetryHandoff(() -> setToNextQueue(dslookup, queuedProject, queuedOwner, queuedId, queue + "_RUNNING"));
 						} else if (queryInstanceId != 0) {
-							setToNextQueue( dslookup,  projectId,  ownerId, queryInstanceId);
+							setToNextQueue(dslookup, projectId, ownerId, queryInstanceId, queue);
 						}
 						Thread.sleep(10000);
 					} catch (Exception e) {
@@ -403,11 +322,8 @@ public class ProcessQueue implements Runnable{
 		} 
 	}
 
-	static boolean shouldAdvanceQueue(ExecRunnable exec, long elapsedMillis, long waitMillis) {
-		return elapsedMillis >= waitMillis && !exec.isJobCompleteFlag() && !exec.isJobErrorFlag();
-	}
-
-	private void setToNextQueue(DataSourceLookup dslookup, String projectId, String ownerId, int queryInstanceId) throws I2B2DAOException
+	private void setToNextQueue(DataSourceLookup dslookup, String projectId, String ownerId, int queryInstanceId,
+			String expectedMode) throws I2B2DAOException
 	{
 	//	log.info("In set to next queue");
 		
@@ -424,17 +340,16 @@ public class ProcessQueue implements Runnable{
 				.getQueryInstanceDAO();
 		QtQueryInstance queryInstance = queryInstanceDao
 				.getQueryInstanceByInstanceId(Integer.toString(queryInstanceId));
-		if (queryInstance.getBatchMode().equals(QueryManagerBeanUtil.ERROR))
-		{
+		if (!expectedMode.equals(queryInstance.getBatchMode())
+				|| queryInstance.getEndDate() != null || queryInstance.getQtQueryStatusType().getStatusTypeId() == 9) {
 			return;
 		}
-		else if (queue.equals(QueryManagerBeanUtil.MEDIUM_QUEUE))
-		{
-			queryInstance.setBatchMode(QueryManagerBeanUtil.LARGE_QUEUE);
-			log.debug("MEDIUM QUEUE timedout ... setting to LARGE_QUEUE");
+		if (QueryManagerBeanUtil.MEDIUM_QUEUE.equals(queue)) {
+			queryInstanceDao.transitionBatchMode(Integer.toString(queryInstanceId), expectedMode,
+					QueryManagerBeanUtil.LARGE_QUEUE);
+			return;
 		}
-		else if (queue.equals(QueryManagerBeanUtil.LARGE_QUEUE))
-		{
+		if (QueryManagerBeanUtil.LARGE_QUEUE.equals(queue)) {
 			log.debug("LARGE QUEUE timedout ... setting to NEVER_FINISHED");
 			sfDAOFactory.getQueryResultTypeDao();
 			queryInstance.setBatchMode("NEVER_FINISHED");

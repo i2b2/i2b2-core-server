@@ -223,14 +223,6 @@ public class RunQueryInstanceFromQueryDefinitionHandler extends RequestHandler {
 						masterInstanceResponse.getQueryInstance().setQueryStatusType(newStatusType);
 						masterInstanceResponse.getQueryInstance().setEndDate(null);
 
-					} else {
-						masterInstanceResponse.getQueryInstance().setBatchMode("MEDIUM_QUEUE");
-						QueryStatusTypeType newStatusType = new QueryStatusTypeType();
-						newStatusType.setName("MEDIUM_QUEUE");
-						newStatusType.setDescription("MEDIUM_QUEUE");
-						newStatusType.setStatusTypeId("7");
-						masterInstanceResponse.getQueryInstance().setQueryStatusType(newStatusType);
-						masterInstanceResponse.getQueryInstance().setEndDate(null);
 					}
 				} 
 				//else {
