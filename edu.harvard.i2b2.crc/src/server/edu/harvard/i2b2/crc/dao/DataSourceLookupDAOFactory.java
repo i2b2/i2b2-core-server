@@ -42,8 +42,13 @@ public class DataSourceLookupDAOFactory {
 
 	public static DataSourceLookupDAO getDataSourceLookupDAO()
 			throws I2B2DAOException {
+		return getDataSourceLookupDAO(null);
+	}
+
+	public static DataSourceLookupDAO getDataSourceLookupDAO(QueryProcessorUtil crcUtil)
+			throws I2B2DAOException {
 		if (serverType == null) {
-			getLookupDataSourceFromPropertyFile();
+			getLookupDataSourceFromPropertyFile(crcUtil);
 		}
 		if (serverType.equalsIgnoreCase(ORACLE)) {
 			return new OracleDataSourceLookupDAO(lookupDataSource, schemaName);
@@ -60,15 +65,17 @@ public class DataSourceLookupDAOFactory {
 
 	public static CRCQueueDAO getCRCQueueDAO() throws I2B2DAOException {
 		if (serverType == null) {
-			getLookupDataSourceFromPropertyFile();
+			getLookupDataSourceFromPropertyFile(null);
 		}
 		CRCQueueDAO queueDAO = new CRCQueueDAO(lookupDataSource, schemaName);
 		return queueDAO;
 	}
 
-	private static void getLookupDataSourceFromPropertyFile()
+	private static void getLookupDataSourceFromPropertyFile(QueryProcessorUtil crcUtil)
 			throws I2B2DAOException {
-		QueryProcessorUtil crcUtil = QueryProcessorUtil.getInstance();
+		if (crcUtil == null) {
+			crcUtil = QueryProcessorUtil.getInstance();
+		}
 		try {
 		//	dataSourceName = crcUtil.getCRCDBLookupDataSource();
 		//	serverType = crcUtil.getCRCDBLookupServerType();

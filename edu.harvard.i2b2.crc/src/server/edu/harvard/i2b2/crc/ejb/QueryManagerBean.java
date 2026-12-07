@@ -163,6 +163,7 @@ public class QueryManagerBean{ // implements SessionBean {
 			String queryMasterId = saveQuery(sfDAOFactory, requestMsgType,
 					generatedSql);
 
+			QueryProcessorUtil.getInstance();
 			// create query instance
 			IQueryInstanceDao queryInstanceDao = sfDAOFactory
 					.getQueryInstanceDAO();

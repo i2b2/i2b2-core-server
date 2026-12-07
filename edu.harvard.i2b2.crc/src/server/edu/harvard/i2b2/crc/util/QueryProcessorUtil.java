@@ -150,8 +150,9 @@ public class QueryProcessorUtil {
 				i = thisInstance;
 				if (i==null){
 					i = new QueryProcessorUtil();
-					thisInstance = i;
 					serviceLocator = ServiceLocator.getInstance();
+					ProcessQueue.recoverInterruptedQueries(i);
+					thisInstance = i;
 
 					
 					pqMedium = new ProcessQueue(QueryManagerBeanUtil.MEDIUM_QUEUE);

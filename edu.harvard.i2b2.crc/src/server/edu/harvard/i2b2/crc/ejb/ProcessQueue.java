@@ -62,85 +62,44 @@ public class ProcessQueue implements Runnable{
 		return jobCompleteFlag;
 	}
 	
-	private void initialize(){
-	
-	// initialize queue
-	// If queued queries from a previous jboss session are in running state reset to queue state.
-		QueryProcessorUtil qpUtil = QueryProcessorUtil.getInstance();
-		DataSourceLookupDAO dsLookupDao = null;
-		List<DataSourceLookup> dataSourceLookupList = null;
+	/** Recover interrupted queries before this server starts accepting query work. */
+	public static void recoverInterruptedQueries(QueryProcessorUtil qpUtil) {
+		List<DataSourceLookup> dataSources;
 		try {
-			dsLookupDao = DataSourceLookupDAOFactory.getDataSourceLookupDAO();
-			 dataSourceLookupList = dsLookupDao
-					.getDbLookupByHive("%");
-		} catch (I2B2DAOException e1) {
-			// TODO Auto-generated catch block
-			log.error("Data source lookup failed: " + e1.getMessage());
+			dataSources = DataSourceLookupDAOFactory.getDataSourceLookupDAO(qpUtil).getDbLookupByHive("%");
+		} catch (I2B2DAOException e) {
+			log.error("Could not look up data sources for query recovery", e);
+			return;
 		}
 
-		
-		Connection conn = null;
-		PreparedStatement preparedStmt1 = null;
-		PreparedStatement preparedStmt2 = null;
-		for (DataSourceLookup dslookup: dataSourceLookupList)
-		{		
-			try {
-				DataSource ds = qpUtil.getDataSource( dslookup.getDataSource());
-				 conn = ds.getConnection();
-
-				 String initializeSql = 
-						 "update " + dslookup.getFullSchema() + ".qt_query_instance " +
-								 " set batch_mode = '" + queue + "'" +
-								 " where batch_mode = '" + queue + "_RUNNING' and end_date is null";
-				 
-				 preparedStmt1 = conn.prepareStatement(initializeSql);
-				 preparedStmt1.executeQuery();
-					
-				 
-				 initializeSql = 
-						 "update " + dslookup.getFullSchema() + ".qt_query_instance " +
-								 " set batch_mode = 'ERROR'" +
-								 " where batch_mode = 'PROCESSING'";
-				 
-				 preparedStmt2 = conn.prepareStatement(initializeSql);
-				 preparedStmt2.executeQuery();
-				 
-				 log.info("QUEUE START UP: " + initializeSql);
-
-				 
-			} catch (I2B2Exception e) {
-				;
-			} catch (SQLException e) {
-				;
-			} finally {
-				try {
-					if(preparedStmt1 != null)
-						preparedStmt1.close();
-				} catch (SQLException e1) {
-				}
-				preparedStmt1 = null;
-
-				try {
-					if(preparedStmt2 != null)
-						preparedStmt2.close();
-				} catch (SQLException e1) {
-				}
-				preparedStmt2 = null;
-
-				
-				try {
-					if(conn != null)
-						conn.close();
-				} catch (SQLException e1) {
-				}
-				conn = null;
+		for (DataSourceLookup lookup : dataSources) {
+			try (Connection conn = qpUtil.getDataSource(lookup.getDataSource()).getConnection()) {
+				int recovered = recoverInterruptedQueries(conn, lookup.getFullSchema());
+				log.info("Recovered " + recovered + " interrupted queries for " + lookup.getDataSource());
+			} catch (I2B2Exception | SQLException e) {
+				log.error("Could not recover interrupted queries for " + lookup.getDataSource(), e);
 			}
 		}
-}
+	}
+
+	static int recoverInterruptedQueries(Connection conn, String schema) throws SQLException {
+		String sql = "update " + schema + ".qt_query_instance"
+				+ " set batch_mode = case when batch_mode = ? then ? else ? end"
+				+ " where batch_mode in (?, ?, ?, ?) and end_date is null and status_type_id not in (3, 4, 6, 9)";
+		try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+			stmt.setString(1, QueryManagerBeanUtil.LARGE_QUEUE_RUNNING);
+			stmt.setString(2, QueryManagerBeanUtil.LARGE_QUEUE);
+			stmt.setString(3, QueryManagerBeanUtil.MEDIUM_QUEUE);
+			stmt.setString(4, QueryManagerBeanUtil.RUNNING);
+			stmt.setString(5, QueryManagerBeanUtil.PROCESSING);
+			stmt.setString(6, QueryManagerBeanUtil.MEDIUM_QUEUE_RUNNING);
+			stmt.setString(7, QueryManagerBeanUtil.LARGE_QUEUE_RUNNING);
+			return stmt.executeUpdate();
+		}
+	}
 
 	@Override
 	public void run() {
-		initialize();
 		
 		while(!Thread.interrupted())
 			try {
