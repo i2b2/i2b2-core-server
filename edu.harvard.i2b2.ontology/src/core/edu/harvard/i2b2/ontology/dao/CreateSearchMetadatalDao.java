@@ -120,11 +120,10 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 					OntologyUtil.getInstance()
 					.getPmEndpointReference());
 
-			
 			if (paramIndexStatus == null)
 			{
 				PMServiceDriver.setProjectParam("A",
-						"AUTOSUGGEST_INDEX_STATUS", "RUNNING", securityType, conceptType.getProjectId(),
+						"AUTOSUGGEST_INDEX_STATUS", "RUNNING_AUTOSUGGEST", securityType, conceptType.getProjectId(),
 						OntologyUtil.getInstance()
 						.getPmEndpointReference());
 				
@@ -149,7 +148,7 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 				{
 					OntologyUtil.getInstance().setAutoSuggectStarted(true);
 					PMServiceDriver.setProjectParam(paramIndexStatus.getId() ,"A",
-							"AUTOSUGGEST_INDEX_STATUS", "RUNNING", securityType, conceptType.getProjectId(),
+							"AUTOSUGGEST_INDEX_STATUS", "RUNNING_AUTOSUGGEST", securityType, conceptType.getProjectId(),
 							OntologyUtil.getInstance()
 							.getPmEndpointReference());
 
@@ -161,12 +160,25 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 					OntologyUtil.getInstance()
 					.getPmEndpointReference());
 			
+			PMServiceDriver.setProjectParam(true, "S",
+					"AUTOSUGGEST_WORKING_ON", "", securityType, conceptType.getProjectId(),
+					OntologyUtil.getInstance()
+					.getPmEndpointReference());
+		
+			
 			//Clear out finished time
 			PMServiceDriver.setProjectParam(true, "D",
 					"AUTOSUGGEST_FINISHED_INDEX", "", securityType, conceptType.getProjectId(),
 					OntologyUtil.getInstance()
 					.getPmEndpointReference());
-			
+			PMServiceDriver.setProjectParam(true, "S",
+					"AUTOSUGGEST_CALCULATE_TOTALNUM", "none", securityType, conceptType.getProjectId(),
+					OntologyUtil.getInstance()
+					.getPmEndpointReference());
+			PMServiceDriver.setProjectParam(true, "S",
+					"AUTOSUGGEST_ONTOLOGY_TOTALNUM", "none", securityType, conceptType.getProjectId(),
+					OntologyUtil.getInstance()
+					.getPmEndpointReference());
 			
 			
 			if (includeTotalNum)
@@ -189,6 +201,10 @@ public class CreateSearchMetadatalDao extends JdbcDaoSupport  { // extends JdbcD
 			
 			buildCreateSearchMetadata(projectType, conceptType.getProjectId(),  dbInfo, securityType, paramIndexStatus);
 
+			
+			//clear out old search from memory
+			OntologyUtil.getInstance().clearLuceneSuggester(conceptType.getProjectId());
+			
 			PMServiceDriver.setProjectParam(paramIndexStatus.getId() ,"A",
 					"AUTOSUGGEST_INDEX_STATUS", "FINISHED", securityType, conceptType.getProjectId(),
 					OntologyUtil.getInstance()

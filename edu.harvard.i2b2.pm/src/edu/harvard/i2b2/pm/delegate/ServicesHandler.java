@@ -372,7 +372,7 @@ public class ServicesHandler extends RequestHandler {
 				if (rmt.getPassword().getTokenMsTimeout() == null)
 					rmt.getPassword().setTokenMsTimeout(1800000);
 				if (verifySession(pmDb, rmt.getPassword().getTokenMsTimeout(), sessionKey, rmt.getUsername()) == false)
-					throw new Exception ("Session invalid");
+					throw new Exception ("Session invalid for user: " + rmt.getUsername() + " for the key " + sessionKey);
 
 				//get the user from the service
 

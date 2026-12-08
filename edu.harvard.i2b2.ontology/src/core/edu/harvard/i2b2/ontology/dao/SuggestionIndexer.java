@@ -7,7 +7,11 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.util.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opencsv.CSVWriter;
+
+import edu.harvard.i2b2.ontology.dao.lucene.parser.Concept;
+import edu.harvard.i2b2.ontology.datavo.vdo.ConceptType;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -45,6 +49,8 @@ public class SuggestionIndexer {
 	private final String suggestOutputZipFileName;
 	private final boolean verbose;
 	private final Map<String, File> suggestIndexDumpFilesMap;
+	
+	ArrayList<Concept> conceptSet = new ArrayList<>();
 
 	// suggestion -> occurrences
 	private final Map<String, Integer> suggestionToOccurrencesMap = new HashMap<>();
@@ -77,17 +83,17 @@ public class SuggestionIndexer {
 	 * ordered combinations and tally them.
 	 * @param totalNum 
 	 */
-	public void generateSuggestionsFromConceptName(String conceptName, int totalNum) {
+	public void generateSuggestionsFromConceptName(Concept concept) {
 		try {
-			String[] suggestion = conceptName.split("~\\|");
+			//String[] suggestion = conceptName.split("~\\|");
 
-			org.apache.lucene.analysis.TokenStream suggestTokenStream = conceptNameAnalyzer.tokenStream(null, suggestion[0]);
+			org.apache.lucene.analysis.TokenStream suggestTokenStream = conceptNameAnalyzer.tokenStream(null, concept.getName());
 			CharTermAttribute cattr = suggestTokenStream.addAttribute(CharTermAttribute.class);
 			suggestTokenStream.reset();
 
 
 			// Use the whole concept Name
-			tallySuggestion(Arrays.asList(conceptName), totalNum);
+			tallySuggestion(Arrays.asList(concept.getName()), concept.getTotalnum());
 
 
 			// Use a sorted set of words (alphabetical) like the Scala MutableSortedSet
@@ -97,11 +103,15 @@ public class SuggestionIndexer {
 				String word = cattr.toString();
 				wordsInConceptName.add(word);
 			}
+			
+			
+			conceptSet.add(concept);
+			
 
 			if (verbose) logesapi.info("----------------- updated <word-combinations> -> <occurrences> based on the concept name tokens " + wordsInConceptName + ":");
 
 			//if (!conceptName.contains("~|") ) {
-			
+
 			//MM TODO in future work on split
 			/*
 				String[] wordsInNameArr = wordsInConceptName.toArray(new String[0]);
@@ -123,7 +133,7 @@ public class SuggestionIndexer {
 					}
 				}
 			//}
-			*/
+			 */
 
 			suggestTokenStream.end();
 			suggestTokenStream.close();
@@ -157,7 +167,8 @@ public class SuggestionIndexer {
 		}
 	}
 
-	public void buildSuggestionIndex() throws IOException {
+	public void buildSuggestionIndex() //SortedSet<Concept> conceptSet
+			throws IOException {
 		StandardAnalyzer analyzer = new StandardAnalyzer();
 		AnalyzingInfixSuggester suggester = new AnalyzingInfixSuggester(suggestIndexDirectory, analyzer, analyzer, 3, true);
 
@@ -165,7 +176,7 @@ public class SuggestionIndexer {
 			TreeMap<Integer, SortedSet<String>> occurrenceToSuggestionsMap = generateOccurrenceToSuggestionsMap();
 
 			logesapi.info("Ordering suggestions by weight");
-			generateOrderedByWeightSuggestionsMap(occurrenceToSuggestionsMap, suggester);
+			generateOrderedByWeightSuggestionsMap(conceptSet, suggester);
 
 			occurrenceToSuggestionsMap.clear();
 
@@ -204,9 +215,9 @@ public class SuggestionIndexer {
 		return occurrenceToSuggestionsMap;
 	}
 
-	private void generateOrderedByWeightSuggestionsMap(TreeMap<Integer, SortedSet<String>> occurrenceToSuggestionsMap,
+	private void generateOrderedByWeightSuggestionsMap( ArrayList<Concept> conceptSet,
 			AnalyzingInfixSuggester suggester) throws IOException {
-		int w = 0;
+		//int w = 0;
 
 		if (verbose) {
 			logesapi.info("==============================================");
@@ -215,23 +226,29 @@ public class SuggestionIndexer {
 		}
 
 		// iterate over occurrence keys in ascending order
-		for (Map.Entry<Integer, SortedSet<String>> entry : new ArrayList<>(occurrenceToSuggestionsMap.entrySet())) {
-			int occurrences = entry.getKey();
-			SortedSet<String> suggestions = entry.getValue();
+		//for (Map.Entry<Integer, SortedSet<String>> entry : new ArrayList<>(occurrenceToSuggestionsMap.entrySet())) {
+		for (Concept concept: conceptSet) {
+			//int occurrences = entry.getKey();
+			//SortedSet<String> suggestions = entry.getValue();
+		//	=
+		//			MM set first c_name, set weight as totoalnum and payload is reset
 
-			for (String s : suggestions) {
-				w += 1;
-				Set<BytesRef> contexts = new HashSet<>();
-				try {
-					contexts.add(new BytesRef("all".getBytes("UTF8")));
-					suggester.add(new BytesRef(s.getBytes("UTF8")), contexts, w, new BytesRef(String.valueOf(occurrences).getBytes("UTF8")));
-					if (verbose) {
-						logesapi.info(w + " (" + occurrences + ") : " + s);
-					}
-				} catch (UnsupportedEncodingException e) {
-					throw new RuntimeException(e);
-				}
+		//			MM Create a new object that is implements Serializable that is the same conceptType
+		//			Pass in thuis conceotType to tyhe bytesref as the payload
+					//for (String s : suggestions) {
+					//w += 1;
+					Set<BytesRef> contexts = new HashSet<>();
+			try {
+				contexts.add(new BytesRef("all".getBytes("UTF8")));
+				//suggester.add(new BytesRef(s.getBytes("UTF8")), contexts, w, new BytesRef(String.valueOf(occurrences).getBytes("UTF8")));
+				ObjectMapper mapper = new ObjectMapper();
+
+				suggester.add(new BytesRef(concept.getName()), contexts, concept.getTotalnum(), new BytesRef(mapper.writeValueAsBytes(concept)));
+
+			} catch (UnsupportedEncodingException e) {
+				throw new RuntimeException(e);
 			}
+			//}
 		}
 
 		suggester.commit();

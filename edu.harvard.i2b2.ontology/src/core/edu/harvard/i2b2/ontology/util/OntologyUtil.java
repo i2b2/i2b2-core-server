@@ -345,6 +345,14 @@ public class OntologyUtil {
 		
 		return sugg;
 	}
+	
+	
+	public void clearLuceneSuggester(String projectId)
+	{
+		
+		suggesters.remove(projectId);
+
+	}
 
 	public MessageHeaderType getMessageHeader()  {
 		MessageHeaderType messageHeader = new MessageHeaderType();

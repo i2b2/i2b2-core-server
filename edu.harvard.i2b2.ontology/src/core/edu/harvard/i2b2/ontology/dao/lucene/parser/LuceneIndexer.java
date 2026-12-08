@@ -111,7 +111,7 @@ public final class LuceneIndexer {
 
 			SuggestionIndexInfo suggestIndexInfo = new SuggestionIndexInfo(suggestionIndexer, suggestIndexDirName, suggestIndexZipFileName);
 
-			indexFromFile(Optional.empty(), Optional.of(suggestIndexInfo), filename, fileDelimiter);
+		//	indexFromFile(Optional.empty(), Optional.of(suggestIndexInfo), filename, fileDelimiter);
 
 			// Close the directory
 			suggestIndexDirectory.close();
@@ -134,7 +134,7 @@ public final class LuceneIndexer {
 
 			SearchIndexInfo searchIndexInfo = new SearchIndexInfo(searchIndexer, searchIndexDirName, searchIndexZipFileName);
 
-			indexFromFile(Optional.of(searchIndexInfo), Optional.empty(), filename, fileDelimiter);
+	//		indexFromFile(Optional.of(searchIndexInfo), Optional.empty(), filename, fileDelimiter);
 
 			searchIndexDirectory.close();
 			logesapi.debug("Finished creating the ontology search indices");
@@ -165,6 +165,7 @@ public final class LuceneIndexer {
 		}
 	}
 
+	/*
 	public static void indexFromFile(Optional<SearchIndexInfo> searchIndexInfoOption,
 			Optional<SuggestionIndexInfo> suggestionIndexInfoOption,
 			String directory,
@@ -188,7 +189,7 @@ public final class LuceneIndexer {
 					if (suggestionIndexInfoOption.isPresent()) {
 
 						if (ontologyRow instanceof TermInfo)
-							suggestionIndexInfoOption.get().suggestionIndexer.generateSuggestionsFromConceptName(ontologyRow.getName(), 0); //.toString());
+							suggestionIndexInfoOption.get().suggestionIndexer.generateSuggestionsFromConceptName(ontologyRow); //.toString());
 					} else {
 						searchIndexInfoOption.get().searchIndexer.createAndAddDocument(ontologyRow);
 						if (numDataRead % 200000 == 0) {
@@ -230,6 +231,7 @@ public final class LuceneIndexer {
 		logesapi.debug("Total elapsed time: " + elapsedSeconds + " seconds");
 	}
 
+*/
 
 	public static void indexFromDB(//Optional<SearchIndexInfo> searchIndexInfoOption,
 			SuggestionIndexInfo suggestionIndexInfoOption, SearchIndexInfo searchIndexInfoOption,
@@ -263,22 +265,29 @@ public final class LuceneIndexer {
 
 			// Iterator<OntologyRow> it = closeableCsvToBean.csvToBean.iterator();
 			String stageSql = " select distinct C_NAME, C_TOTALNUM, C_BASECODE, C_FULLNAME, c_visualattributes, c_tooltip, c_hlevel from "  
-					+ dbInfo.getDb_fullSchema() + tableName.getTableName() + " where c_visualattributes not like '_H%' and c_fullname like '" + category + "%' order by c_hlevel";
+					+ dbInfo.getDb_fullSchema() + tableName.getTableName() + " where c_visualattributes not like '_H%' "  //and c_fullname like '" + category + "%' 
+					+ "order by c_hlevel";
 
 
 			query = conn.prepareStatement(stageSql);
 			resultSet = query.executeQuery();
 
 			HashMap<String, String> c_keyname = new HashMap<>();
-
+			c_keyname.put(tableName.getFullName().substring(1, tableName.getFullName().length()-1), tableName.getName());
 			while (resultSet.next()) {
 
 
+				// Order
+				// C_NAME | c_name (from table_access) | C_FULLNAME |  c_BASECODE | generated c_keyname | C_VISUALATTRIBUTES | C_TOOLTIP
 				
-				String sqlResult = resultSet.getString("C_NAME") + "~|" + tableName.getTableCd()  + "~|" ;
-				//if (resultSet.getString("C_TOTALNUM") != null)
-				sqlResult +=  resultSet.getString("C_FULLNAME");
+				Concept concept = new Concept();
+				String c_fullname = resultSet.getString("C_FULLNAME");
 
+				
+				//String sqlResult = resultSet.getString("C_NAME") + "~|" + tableName.getName()  + "~|" ;
+				//sqlResult += "\\\\" + tableName.getTableCd() + c_fullname;
+
+				/*
 				sqlResult += "~|";
 				if (resultSet.getString("C_BASECODE") != null) {
 
@@ -287,60 +296,72 @@ public final class LuceneIndexer {
 					sqlResult += "@";
 				}
 
-				String genString = tableName.getFullName();
-				if (resultSet.getString("C_FULLNAME") != null) {
-					c_keyname.put(resultSet.getString("C_FULLNAME"), resultSet.getString("C_NAME"));
-
 					
-					//String[] split = resultSet.getString("C_FULLNAME").split("\\\\");
-					
-					String c_fullname = resultSet.getString("C_FULLNAME");
-					//c_fullname = c_fullname.substring(0, c_fullname.length()-1);
-					
-					
-					String[] s_keyname = new String[c_fullname.length() - c_fullname.replace("\\", "").length()];
-					
-					for (int i=0; i < s_keyname.length; i++)
-					{
-						s_keyname[i] = c_keyname.get(c_fullname);
-						c_fullname = c_fullname.substring(0, c_fullname.length()-1);
-						c_fullname = c_fullname.substring(0, c_fullname.lastIndexOf('\\')+1);
-					}
-					
-					for (int i=s_keyname.length-1; i > 0; i--)
-					{
-						genString += s_keyname[i-1] + "\\";
-					}
-					/*
-					while (c_fullname.length() > 0)
-					{
-						genString += c_keyname.get(c_fullname) + "\\";
-						c_fullname = c_fullname.substring(0, c_fullname.length()-1);
-						c_fullname = c_fullname.substring(0, c_fullname.lastIndexOf('\\')+1);
-						if (c_fullname.contains("\\") == false || c_fullname.equals("\\"))
-							break;
-					}
-					
-					for (String name: split)
-					{
-						String found = c_keyname.get(name.trim());
-						if (found != null && found.trim().length() != 0)
-							genString += 
-							"\\" + found;
-					}
-					*/
-				}
 
 				sqlResult += "~|";
-				sqlResult += genString;
+				sqlResult +=  "\\" + tableName.getName() + genString;
 				sqlResult += "~|";
 				sqlResult +=  resultSet.getString("c_visualattributes");
 				sqlResult += "~|";
 				sqlResult +=  resultSet.getString("c_tooltip");
+				*/
+				
+				String genString = c_fullname;
+				concept.setKeyName(c_fullname);
+				if (genString.length() > 3)
+				{
+					genString = genString.substring(0, genString.length()-1);
+					genString = genString.substring(genString.lastIndexOf('\\')+1);
 
+					if (!c_keyname.containsKey(genString))
+						c_keyname.put(genString, resultSet.getString("C_NAME"));
+				}
+				
+				 //for (Map.Entry<String, String> entry : c_keyname.entrySet()) 
+				//split on /
+				String[] keyS = c_fullname.split("\\\\");
+				for (String s: keyS) {
+					if (c_keyname.containsKey(s))
+						concept.setKeyName(concept.getKeyName().replace(s, c_keyname.get(s)));
+				}
+	/*			
+				c_keyname.forEach((key, value) -> {
+				{
+					concept.setKeyName(concept.getKeyName().replace(key, value));
+					
+				}
+				
 
+				String[] s_keyname = new String[c_fullname.length() - c_fullname.replace("\\", "").length()];
+				//String genString = "";
+				for (int i=0; i < s_keyname.length; i++)
+				{
+					s_keyname[i] = c_keyname.get(c_fullname);
+					c_fullname = c_fullname.substring(0, c_fullname.length()-1);
+					c_fullname = c_fullname.substring(0, c_fullname.lastIndexOf('\\')+1);
+				}
+				
+				for (int i=s_keyname.length-1; i > 0; i--)
+				{
+					genString += s_keyname[i-1] + "\\";
+				}
+				*/
+				//String genString =  c_fullname.replace(tableName.getFullName(), ""); //tableName.getFullName();
+				
+				concept.setName(resultSet.getString("C_NAME"));
+				concept.setTablename( tableName.getTableCd() );
+				concept.setTooltip(resultSet.getString("c_tooltip"));
+				concept.setVisualattributes(resultSet.getString("c_visualattributes"));
+				concept.setTotalnum(resultSet.getInt("c_totalnum"));
+				
+				if (resultSet.getString("C_BASECODE") != null)
+					concept.setBasecode(resultSet.getString("C_BASECODE"));
+				else
+					concept.setBasecode("@");
+				
+				concept.setFullname("\\\\" + tableName.getTableCd() + resultSet.getString("C_FULLNAME"));
 
-				suggestionIndexInfoOption.suggestionIndexer.generateSuggestionsFromConceptName(sqlResult,  resultSet.getInt("c_totalnum")) ; //.toString());
+				suggestionIndexInfoOption.suggestionIndexer.generateSuggestionsFromConceptName(concept) ; //.toString());
 
 				/*
                 	OntologyRow ontologyRow = new ontologyRow();
@@ -358,7 +379,7 @@ public final class LuceneIndexer {
 				 */
 				numDataRead++;
 				if (numDataRead % 200000 == 0) {
-					logesapi.debug("Finished: " + numDataRead + " - " + sqlResult);
+					//logesapi.debug("Finished: " + numDataRead + " - " + sqlResult);
 					logesapi.debug("Read " + numDataRead + " docs");
 					long endTime = System.currentTimeMillis();
 					long elapsedSeconds = (endTime - startTime) / 1000;

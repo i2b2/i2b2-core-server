@@ -1,6 +1,7 @@
 package edu.harvard.i2b2.ontology.dao.lucene;
 
 
+import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.logging.Log;
@@ -12,9 +13,12 @@ import org.apache.lucene.search.suggest.analyzing.AnalyzingSuggester;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.BytesRef;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import edu.harvard.i2b2.common.exception.I2B2Exception;
 import edu.harvard.i2b2.ontology.dao.ConceptDao;
 import edu.harvard.i2b2.ontology.dao.lucene.LuceneService.SuggestQuery;
+import edu.harvard.i2b2.ontology.dao.lucene.parser.Concept;
 import edu.harvard.i2b2.ontology.datavo.i2b2message.SecurityType;
 import edu.harvard.i2b2.ontology.datavo.pm.ParamType;
 import edu.harvard.i2b2.ontology.datavo.pm.ProjectType;
@@ -24,10 +28,13 @@ import edu.harvard.i2b2.ontology.datavo.vdo.VocabRequestType;
 import edu.harvard.i2b2.ontology.util.OntologyUtil;
 import edu.harvard.i2b2.pm.ws.PMServiceDriver;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -56,7 +63,7 @@ public  class LuceneSuggester {
 
 			if (OntologyUtil.getInstance().getAutosuggestIndexDirectory() != null && OntologyUtil.getInstance().getAutosuggestIndexDirectory() != "")
 				suggestIndexDirectoryName = OntologyUtil.getInstance().getAutosuggestIndexDirectory() + File.separatorChar + projectInfo;
-						
+
 		} catch (Exception e) {}
 		try {
 			suggestionsReturnedCount = -1; 
@@ -86,12 +93,12 @@ public  class LuceneSuggester {
 	 * because double quotes are not indexed.
 	 * @param vocabType 
 	 */
-	public  ConceptsType getSuggestions(final SuggestQuery suggestQuery, String projectId, SecurityType security, VocabRequestType vocabType, boolean isoOfuscated, boolean onlyWithBaseCode ) {
+	public  ConceptsType getSuggestions(final SuggestQuery suggestQuery, String projectId, SecurityType security, VocabRequestType vocabType, boolean isOfuscated, boolean onlyWithBaseCode ) {
 		if (suggestQuery == null) return null;
 
 		if (suggestIndexDirectoryName == null)
 			return null;
-	
+
 
 		String suggestString;
 		try {
@@ -99,8 +106,8 @@ public  class LuceneSuggester {
 					"AUTOSUGGEST_INDEX_STATUS",  security, projectId,
 					OntologyUtil.getInstance()
 					.getPmEndpointReference());
-			
-			
+
+
 			if (paramIndexStatus == null || !paramIndexStatus.getValue().equals("FINISHED"))
 				return null;
 
@@ -151,51 +158,88 @@ public  class LuceneSuggester {
 			AutoSuggestResult a =  autoSuggestResult.fromLookup(results.get(i));
 
 
-			ConceptType b = new ConceptType();
-			String[] suggestion = a.suggestion.split("~\\|");
-			if (!Boolean.TRUE.equals(vocabType.isReducedResults()) && suggestion.length < 3)
-				continue;
+			BytesRef bytesRef = results.get(i).payload;//new ConceptType();
 
-			if (vocabType.getCategory() == null || vocabType.getCategory().equals("@") ||
-					(suggestion.length > 1 && vocabType.getCategory().equalsIgnoreCase(suggestion[1])) ){
-			//if (suggestion.length > 1) {
-				b.setName(suggestion[0]);
-				if (suggestion.length > 1)
-					b.setTablename(suggestion[1]);
+
+			try {
+				ConceptType b = new ConceptType();
+
+
+				ObjectMapper mapper = new ObjectMapper();
+				Concept concept = mapper.readValue(bytesRef.bytes, bytesRef.offset, bytesRef.length, Concept.class);
+
+
+				b.setName(concept.getName());//  suggestion[0]);
+				//if (suggestion.length > 1)
+				b.setTablename(concept.getTablename());//   suggestion[1]);
 
 				//if (suggestion.length > 2 && StringUtils.isNumeric(suggestion[2]))
 				//	b.setTotalnum(Integer.valueOf(suggestion[2]));
 				//else 
-					if (suggestion.length > 2)
-					b.setDimcode(suggestion[2]);
+				//				if (suggestion.length > 2)
+				//				{
+				//b.setDimcode(suggestion[2]);
+				b.setKey(concept.getFullname());//   suggestion[2]);
+				b.setLevel((int) b.getKey().chars()
+						.filter(ch -> ch == '\\')
+						.count());
+				//				} else {
+				//					b.setLevel(0);
+				//				}
 
-				if (suggestion.length > 3)
-					b.setBasecode(suggestion[3]);
+				//if (suggestion.length > 3)
+				b.setBasecode(concept.getBasecode());//   suggestion[3]);
 
-				if (suggestion.length > 4)
-					b.setKeyName(suggestion[4]);
+				//if (suggestion.length > 4)
+				b.setKeyName(concept.getKeyName());//  suggestion[4]);
 
-				if (suggestion.length > 5)
-					b.setVisualattributes(suggestion[5]);
+				//if (suggestion.length > 5)
+				b.setVisualattributes(concept.getVisualattributes());//    suggestion[5]);
 
-				if (suggestion.length > 6)
-					b.setTooltip(suggestion[6]);
+				//if (suggestion.length > 6)
+				b.setTooltip(concept.getTooltip());//     suggestion[6]);
 
-				b.setLevel(0);
-				b.setTotalnum((int) a.occurrences);
 
-				 if ( suggestion.length < 2 && conceptCount > 0)
-				{
-					suggestions.getConcept().add(b);
-					conceptCount--;
+				b.setTotalnum(concept.getTotalnum());
 
-				} else if ( suggestion.length > 3 && patientCount > 0 ) {
-					if (isoOfuscated)
+				//	if ( suggestion.length < 2 && conceptCount > 0)
+				//	{
+				//		suggestions.getConcept().add(b);
+				//		conceptCount--;
+
+				//		} else 
+				if ( patientCount > 0 ) {
+					if (isOfuscated && b.getTotalnum() > 3) {
 						b.setTotalnum(-1);
-					suggestions.getConcept().add(b);
-					patientCount--;
+						suggestions.getConcept().add(b);
+						patientCount--;
+					} else  if (!isOfuscated){
+						suggestions.getConcept().add(b);
+						patientCount--;
+					}
 				} 
+
+				// ByteArrayInputStream bis = new ByteArrayInputStream(bytesRef.bytes, bytesRef.offset, bytesRef.length);
+				// ObjectInputStream ois = new ObjectInputStream(bis);
+				//   b  = (ConceptType) ois.readObject();
+			} catch (Exception e) {
+				//log.error("Error: " + e.getMessage() + " for folder " + suggestIndexDirectoryName);
+				//throw new RuntimeException(e);
 			}
+
+
+			//String[] suggestion = a.suggestion.split("~\\|");
+			//if (!Boolean.TRUE.equals(vocabType.isReducedResults()) && suggestion.length < 3)
+			//continue;
+
+			//if (vocabType.getCategory() == null || vocabType.getCategory().equals("@") ||
+			//		(suggestion.length > 1 && vocabType.getCategory().equalsIgnoreCase(suggestion[1])) ){
+
+			// Order
+			// C_NAME | C_FULLNAME | c_BASECODE | generated name | C_VISUALATTRIBUTES | C_TOOLTIP
+
+
+			//}
 			//suggestions.add(AutoSuggestResult.fromLookup(results.get(i)));
 		}
 		return suggestions;
@@ -209,7 +253,7 @@ public  class LuceneSuggester {
 
 		public  AutoSuggestResult()
 		{
-			
+
 		}
 		public  AutoSuggestResult(String suggestion, long occurrences, long weight) {
 			this.suggestion = suggestion;
