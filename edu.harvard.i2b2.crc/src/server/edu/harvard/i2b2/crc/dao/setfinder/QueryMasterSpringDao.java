@@ -227,22 +227,23 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 
 			if (roles != null && roles.contains("MANAGER"))
 				queryMasterList = jdbcTemplate.query(sql,
-						new Object[] { str.toLowerCase(), DELETE_NO_FLAG, dataSourceLookup.getProjectPath() } , queryMasterMapper);
+						new Object[] { str.toLowerCase(), DELETE_NO_FLAG, dataSourceLookup.getProjectPath().replaceAll("/", "") } , queryMasterMapper);
 			else
 				queryMasterList = jdbcTemplate.query(sql,
-						new Object[] { userRequestType.getUsername(),  str.toLowerCase(), DELETE_NO_FLAG , dataSourceLookup.getProjectPath() }, queryMasterMapper);
+						new Object[] { userRequestType.getUsername(),  str.toLowerCase(), DELETE_NO_FLAG , dataSourceLookup.getProjectPath().replaceAll("/", "")  }, queryMasterMapper);
 
 
 
-
+			/*
 			sql = "select ";
 			if (fetchSize > 0
 					&& dataSourceLookup.getServerType().equalsIgnoreCase(
 							DAOFactoryHelper.SQLSERVER)) {
 				sql += " top " + fetchSize;
 			}
+			*/
 		}
-		if ((findChildType.getCategory().toLowerCase().equals("results")) ||
+		else if ((findChildType.getCategory().toLowerCase().equals("results")) ||
 				(findChildType.getCategory().equals("@"))) {
 			sql += " qm.query_master_id,qm.name,qm.user_id,qm.group_id,qm.create_date,qm.delete_date,null as pm_xml,null as request_xml,qm.delete_flag,qm.generated_sql, null as i2b2_request_xml, qm.master_type_cd, null as plugin_id  from "
 					+ getDbSchemaName()
@@ -283,39 +284,9 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 			sql += "desc";
 			//	else 
 			//		sql += "asc";
-		}  
-		if ((findChildType.getCategory().toLowerCase().equals("@")))
-		{
+		} 
 
-			if (fetchSize > 0) {
-				if ( dataSourceLookup.getServerType().equalsIgnoreCase(
-						DAOFactoryHelper.ORACLE)) 
-					sql = "select * from ( " + sql + " ) where " + "  rownum <= "
-							+ fetchSize;
-				else if ( dataSourceLookup.getServerType().equalsIgnoreCase(
-						DAOFactoryHelper.POSTGRESQL)) 
-					sql += " limit " + fetchSize;
-
-			}
-
-			if (roles != null && roles.contains("MANAGER"))
-				queryMasterList.addAll(jdbcTemplate.query(sql,
-						new Object[] { str.toLowerCase(), DELETE_NO_FLAG }, queryMasterMapper));
-			else
-				queryMasterList.addAll(jdbcTemplate.query(sql,
-						new Object[] {  userRequestType.getUsername(),   str.toLowerCase(), DELETE_NO_FLAG }, queryMasterMapper));
-
-			sql = " select ";
-			if (fetchSize > 0
-					&& dataSourceLookup.getServerType().equalsIgnoreCase(
-							DAOFactoryHelper.SQLSERVER)) {
-				sql += " distinct top " + fetchSize;
-			} else
-			{
-				sql += " distinct ";
-			}
-		}
-		if ((findChildType.getCategory().toLowerCase().equals("pdo")) ||
+		else if ((findChildType.getCategory().toLowerCase().equals("pdo")) ||
 				(findChildType.getCategory().toLowerCase().equals("@"))) {
 			sql += "  qm.query_master_id,qm.name,qm.user_id,qm.group_id,qm.create_date,qm.delete_date,null as pm_xml,null as request_xml,qm.delete_flag,null as generated_sql, null as i2b2_request_xml, qm.master_type_cd, null as plugin_id  from "
 					+ getDbSchemaName()
@@ -365,6 +336,37 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 			//	else 
 			//		sql += "asc";
 		} 
+		else if ((findChildType.getCategory().toLowerCase().equals("@")))
+		{
+
+			if (fetchSize > 0) {
+				if ( dataSourceLookup.getServerType().equalsIgnoreCase(
+						DAOFactoryHelper.ORACLE)) 
+					sql = "select * from ( " + sql + " ) where " + "  rownum <= "
+							+ fetchSize;
+				else if ( dataSourceLookup.getServerType().equalsIgnoreCase(
+						DAOFactoryHelper.POSTGRESQL)) 
+					sql += " limit " + fetchSize;
+
+			}
+
+			if (roles != null && roles.contains("MANAGER"))
+				queryMasterList.addAll(jdbcTemplate.query(sql,
+						new Object[] { str.toLowerCase(), DELETE_NO_FLAG }, queryMasterMapper));
+			else
+				queryMasterList.addAll(jdbcTemplate.query(sql,
+						new Object[] {  userRequestType.getUsername(),   str.toLowerCase(), DELETE_NO_FLAG }, queryMasterMapper));
+
+			sql = " select ";
+			if (fetchSize > 0
+					&& dataSourceLookup.getServerType().equalsIgnoreCase(
+							DAOFactoryHelper.SQLSERVER)) {
+				sql += " distinct top " + fetchSize;
+			} else
+			{
+				sql += " distinct ";
+			}
+		}
 
 		if (fetchSize > 0) {
 			if (dataSourceLookup.getServerType().equalsIgnoreCase(
@@ -401,10 +403,11 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 		{
 			queryMasterList = jdbcTemplate.query(sql,
 					args, queryMasterMapper);
-		} else { 
-			queryMasterList.addAll(jdbcTemplate.query(sql,
-					args, queryMasterMapper));
-		}
+		} 
+		//else { 
+		//	queryMasterList.addAll(jdbcTemplate.query(sql,
+		//			args, queryMasterMapper));
+		//}
 		return queryMasterList;
 	}
 	/**
