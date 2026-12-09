@@ -225,6 +225,10 @@ public class RPDODao extends JdbcDaoSupport {
 
 
 	public int setRPDO(final RpdoType rpdoType) throws DataAccessException, I2B2Exception {
+		return setRPDO(rpdoType, false);
+	}
+
+	public int setRPDO(final RpdoType rpdoType, boolean hideFromExportMenu) throws DataAccessException, I2B2Exception {
 		//verify ismanager and can set userId to '@'
 		if (isAdmin == false && rpdoType.getCreatorId().equals("@"))
 			throw new I2B2Exception("Access Denied");	
@@ -601,9 +605,11 @@ public class RPDODao extends JdbcDaoSupport {
 			sql = "SELECT MAX(RESULT_TYPE_ID) from " + resultTypeTable;
 			int resultTypeId = jt.queryForObject(sql, Integer.class) + 1;
 
-			String VisualAttr = "LH";
-			if (rpdoType.isShared())
-				VisualAttr = "LP";
+			String visualAttr = "LU";
+			if (hideFromExportMenu)
+				visualAttr = "LH";
+			else if (rpdoType.isShared())
+				visualAttr = "LP";
 
 			//Insert
 			sql = "INSERT INTO " + resultTypeTable +
@@ -613,7 +619,7 @@ public class RPDODao extends JdbcDaoSupport {
 					"RPDO_" + naxtTableInstanceID,
 					rpdoType.getTitle(),
 					"CATNUM",
-					VisualAttr,
+					visualAttr,
 					null,
 					"edu.harvard.i2b2.crc.dao.setfinder.QueryResultUserCreated");
 		}
