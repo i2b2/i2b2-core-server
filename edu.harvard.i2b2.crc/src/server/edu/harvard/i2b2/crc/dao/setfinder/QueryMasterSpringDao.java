@@ -212,9 +212,10 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 			else 
 				sql += "asc";
 			 */
-		} 
-		if ((findChildType.getCategory().equals("@")))
-		{
+		//} 
+		//if ((findChildType.getCategory().equals("@")))
+		//{
+			/*
 			if (fetchSize > 0) {
 				if ( dataSourceLookup.getServerType().equalsIgnoreCase(
 						DAOFactoryHelper.ORACLE)) 
@@ -224,14 +225,15 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 						DAOFactoryHelper.POSTGRESQL)) 
 					sql += " limit " + fetchSize;
 			}
-
+			 */
+			/*
 			if (roles != null && roles.contains("MANAGER"))
 				queryMasterList = jdbcTemplate.query(sql,
 						new Object[] { str.toLowerCase(), DELETE_NO_FLAG, dataSourceLookup.getProjectPath().replaceAll("/", "") } , queryMasterMapper);
 			else
 				queryMasterList = jdbcTemplate.query(sql,
 						new Object[] { userRequestType.getUsername(),  str.toLowerCase(), DELETE_NO_FLAG , dataSourceLookup.getProjectPath().replaceAll("/", "")  }, queryMasterMapper);
-
+			*/
 
 
 			/*
@@ -256,7 +258,7 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 					+ "qi.QUERY_INSTANCE_ID = qri.QUERY_INSTANCE_ID and ";
 			if (roles != null && !roles.contains("MANAGER"))
 				sql += "  qm.user_id = ? and";
-			sql+= " LOWER(qri.DESCRIPTION) like ? and qm.delete_flag = ? "; //and qm.master_type_cd is NULL";
+			sql+= " LOWER(qri.DESCRIPTION) like ? and qm.delete_flag = ? and qm.group_id = ? "; //and qm.master_type_cd is NULL";
 			if (findChildType.getCreateDate() != null)
 			{
 				DateConstrainHandler dateConstrainHandler = new DateConstrainHandler(
@@ -304,9 +306,9 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 				sql += "  qm.user_id = ? and ";
 			if ( dataSourceLookup.getServerType().equalsIgnoreCase(
 					DAOFactoryHelper.POSTGRESQL)) 
-				sql += " CAST(qp.patient_num AS TEXT) like ? and qm.delete_flag = ? "; 
+				sql += " CAST(qp.patient_num AS TEXT) like ? and qm.delete_flag = ? and qm.group_id = ? "; 
 			else 
-				sql += " qp.patient_num like ? and qm.delete_flag = ? "; 
+				sql += " qp.patient_num like ? and qm.delete_flag = ? and qm.group_id = ? "; 
 
 			if (findChildType.getCreateDate() != null)
 			{
@@ -395,11 +397,11 @@ public class QueryMasterSpringDao extends CRCDAO implements IQueryMasterDao {
 		//			 args = new Object[] { userid, str.toLowerCase(), DELETE_NO_FLAG,findChildType.getCreateDate() };
 		//		else
 		if (roles != null && roles.contains("MANAGER"))
-			args = new Object[] {  str.toLowerCase(), DELETE_NO_FLAG };
+			args = new Object[] {  str.toLowerCase(), DELETE_NO_FLAG, dataSourceLookup.getProjectPath().replaceAll("/", "")  };
 		else
-			args = new Object[] { userid, str.toLowerCase(), DELETE_NO_FLAG };
+			args = new Object[] { userid, str.toLowerCase(), DELETE_NO_FLAG, dataSourceLookup.getProjectPath().replaceAll("/", "")  };
 
-		if (!findChildType.getCategory().toLowerCase().equals("@"))
+		if (queryMasterList == null) //(!findChildType.getCategory().toLowerCase().equals("@"))
 		{
 			queryMasterList = jdbcTemplate.query(sql,
 					args, queryMasterMapper);
