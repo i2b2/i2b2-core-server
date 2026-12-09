@@ -274,7 +274,7 @@ public class QueryResultPatientRequest extends CRCDAO implements IResultGenerato
 						rpdoType.getConcept().add(concept);
 					}
 					rpdoType.setTitle("Default Table " + user.getUserName());
-					tableInstanceID = RPDODao.setRPDO(rpdoType);
+					tableInstanceID = RPDODao.setRPDO(rpdoType, true);
 
 				}
 
