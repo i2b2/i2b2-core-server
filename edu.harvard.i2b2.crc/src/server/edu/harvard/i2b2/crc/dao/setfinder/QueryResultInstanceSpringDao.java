@@ -214,7 +214,10 @@ IQueryResultInstanceDao {
 		String sql = "update "
 				+ getDbSchemaName()
 				+ "qt_query_result_instance set set_size = ?, real_set_size = ? , obfusc_method = ?, status_type_id =?, end_date = ?, message = ?  where result_instance_id = ?";
-		if (unfinishedOnly) {
+		if (unfinishedOnly
+        || statusTypeId == QueryStatusTypeId.STATUSTYPE_ID_ERROR
+        || statusTypeId == QueryStatusTypeId.STATUSTYPE_ID_QUEUED
+        || statusTypeId == QueryStatusTypeId.STATUSTYPE_ID_PROCESSING) {
 			sql += " and status_type_id not in (" + QueryStatusTypeId.STATUSTYPE_ID_FINISHED
 					+ ", " + QueryStatusTypeId.STATUSTYPE_ID_COMPLETED + ")";
 		}
