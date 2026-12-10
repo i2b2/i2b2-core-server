@@ -616,7 +616,11 @@ public class QueryManagerBean{ // implements SessionBean {
 						resultType.getData().add(mdataType2);
 							
 
-						SaveXMLResult(resultType, sfDAOFactory, r.getResultInstanceId());
+						try {
+							SaveXMLResult(resultType, sfDAOFactory, r.getResultInstanceId());
+						} catch (JAXBUtilException | RuntimeException e) {
+							throw new I2B2DAOException("Failed to save approval XML for result " + r.getResultInstanceId(), e);
+						}
 						/*
 						bodyType2 = new edu.harvard.i2b2.crc.datavo.i2b2result.BodyType();
 						bodyType2.getAny().add(of.createResult(resultType));
