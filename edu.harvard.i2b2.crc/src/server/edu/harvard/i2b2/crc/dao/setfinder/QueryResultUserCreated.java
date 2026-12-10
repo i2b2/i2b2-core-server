@@ -269,12 +269,6 @@ public class QueryResultUserCreated extends CRCDAO implements IResultGenerator {
 
 
 
-							resultInstanceDao.updatePatientSet(resultInstanceId,
-									QueryStatusTypeId.STATUSTYPE_ID_FINISHED, null,
-									//obsfcTotal, 
-									obfuscatedRecordCount, recordCount, obfusMethod);
-
-
 							description = resultTypeList.get(0)
 									.getDescription() + " for \"" + queryName +"\"";
 
@@ -330,7 +324,8 @@ public class QueryResultUserCreated extends CRCDAO implements IResultGenerator {
 									finalResultOutput = resultTypeList.get(0).getName().toUpperCase();
 								}
 							}
-							reuqestTemplate = reuqestTemplate.replaceAll("\\{\\{\\{REQUESTED_DATA_TYPE\\}\\}\\}",requestedData);
+							if (reuqestTemplate != null)
+								reuqestTemplate = reuqestTemplate.replace("{{{REQUESTED_DATA_TYPE}}}", requestedData);
 							//requesterMessage  = requesterMessage.replaceAll("\\{\\{\\{REQUESTED_DATA_TYPE\\}\\}\\}",requestedData);
 
 
@@ -385,46 +380,25 @@ public class QueryResultUserCreated extends CRCDAO implements IResultGenerator {
 							if (resultInstanceId != null)
 								xmlResultDao.createQueryXmlResult(resultInstanceId, strWriter
 										.toString());
-							//qpUtil.getCRCPropertyValue("edu.harvard.i2b2.crc.smtp.subject")
 
+							resultInstanceDao.updatePatientSet(resultInstanceId,
+									QueryStatusTypeId.STATUSTYPE_ID_FINISHED, null,
+									obfuscatedRecordCount, recordCount, obfusMethod);
 
-
-
-							if (qpUtil.getCRCPropertyValue("edu.harvard.i2b2.crc.smtp.enabled").equalsIgnoreCase("true") && recordCount != 0) {
-								EmailUtil email = new EmailUtil();
-								try {
-
-
-									if ((resultTypeName.equals(finalResultOutput))
-											|| (resultTypeName.startsWith("RPDO")) )
-
-										email.email(getProjectParam(projectParam, "Data Request Email Address"), getProjectParam(projectParam, "Data Request Email Address"), getProjectParam(projectParam, "Data Request Subject"), reuqestTemplate);
-
-							
-								} catch (UnsupportedEncodingException e) {
-									// TODO Auto-generated catch block
-									e.printStackTrace();
-								} catch (I2B2Exception e) {
-									// TODO Auto-generated catch block
-									e.printStackTrace();
-								} catch (MessagingException e) {
-									// TODO Auto-generated catch block
-									e.printStackTrace();
+							try {
+								if (reuqestTemplate != null && recordCount != 0
+										&& "true".equalsIgnoreCase(qpUtil.getCRCPropertyValue("edu.harvard.i2b2.crc.smtp.enabled"))
+										&& (resultTypeName.equals(finalResultOutput) || resultTypeName.startsWith("RPDO"))) {
+									String emailAddress = getProjectParam(projectParam, "Data Request Email Address");
+									new EmailUtil().email(emailAddress, emailAddress,
+											getProjectParam(projectParam, "Data Request Subject"), reuqestTemplate);
 								}
-								//}
+							} catch (UnsupportedEncodingException | I2B2Exception | MessagingException | RuntimeException e) {
+								log.warn("Failed to send data request email for result " + resultInstanceId, e);
 							}
 
-						} catch (SecurityException e) {
-							throw new I2B2DAOException(
-									"Failed to write obfuscated description "
-											+ e.getMessage(), e);
-						} catch (IllegalStateException e) {
-							throw new I2B2DAOException(
-									"Failed to write obfuscated description "
-											+ e.getMessage(), e);
 						} catch (Exception e) {
-							// TODO Auto-generated catch block
-							e.printStackTrace();
+							throw new I2B2DAOException("Failed to save data request result " + resultInstanceId, e);
 						}
 					}
 				}

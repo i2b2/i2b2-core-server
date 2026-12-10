@@ -795,12 +795,6 @@ public class QueryResultPatientDownload extends CRCDAO implements IResultGenerat
 
 
 
-							resultInstanceDao.updatePatientSet(resultInstanceId,
-									QueryStatusTypeId.STATUSTYPE_ID_FINISHED, null,
-									//obsfcTotal, 
-									obfuscatedRecordCount, recordCount, obfusMethod);
-
-
 							ResultType resultType = new ResultType();
 							resultType.setName(resultTypeName);
 							DataType mdataType = new DataType();
@@ -852,21 +846,15 @@ public class QueryResultPatientDownload extends CRCDAO implements IResultGenerat
 								xmlResultDao.createQueryXmlResult(resultInstanceId, strWriter
 										.toString());
 
+							resultInstanceDao.updatePatientSet(resultInstanceId,
+									QueryStatusTypeId.STATUSTYPE_ID_FINISHED, null,
+									obfuscatedRecordCount, recordCount, obfusMethod);
+
 							//	tm.commit();
 
 
-						} catch (SecurityException e) {
-							throw new I2B2DAOException(
-									"Failed to write obfuscated description "
-											+ e.getMessage(), e);
-						} catch (IllegalStateException e) {
-							throw new I2B2DAOException(
-									"Failed to write obfuscated description "
-											+ e.getMessage(), e);
-						} catch (JAXBUtilException e) {
-							throw new I2B2DAOException(
-									"Failed to write jaxb  "
-											+ e.getMessage(), e);
+						} catch (JAXBUtilException | RuntimeException e) {
+							throw new I2B2DAOException("Failed to save download result " + resultInstanceId, e);
 						}
 					}
 				}
