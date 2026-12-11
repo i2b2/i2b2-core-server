@@ -5,18 +5,41 @@ on:
     branches: ['**']
   workflow_dispatch:
     inputs:
-      database_image_branch:
-        description: "Database Branch name to use for running tests"
+      webclient_image_branch:
+        description: "Webclient branch name to use for running tests"
         required: true
         default: "master"
         type: string
-
+ 
+      database_image_branch:
+        description: "Database branch name to use for running tests"
+        required: true
+        default: "master"
+        type: string
+ 
+permissions:
+  contents: read
+ 
+defaults:
+  run:
+    shell: bash
+ 
 jobs:
+ 
+  # --------------------------------------------------
+  # BUILD
+  # --------------------------------------------------
+ 
   build:
     name: Build & Publish i2b2-core-server image
     runs-on: ubuntu-latest
     environment: dev
-    
+ 
+    env:
+      CORE_SERVER_TAG: ${{ github.ref_name }}
+      docker_username: ${{ secrets.DOCKER_HOST }}
+      docker_reponame: ${{ secrets.DOCKER_REPO }}
+ 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -24,68 +47,160 @@ jobs:
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '21'
 
       - name: Login to Docker Registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_HOST }}
           password: ${{ secrets.DOCKER_LOGIN_TOKEN }}
 
-      - name: Determine tag
-        id: vars
+      - name: Build and Push Image
+        working-directory: docker
         run: |
-          echo "core_tag=${{ github.ref_name }}" >> $GITHUB_ENV
-          echo "Using tag: $core_tag"
-
-      - name: Build and Push image
-        run: |
-          # Fails the script immediately if a command exits with a non-zero status
-          set -e 
-          
-          export CORE_SERVER_TAG="$core_tag"
-          export docker_username=${{ secrets.DOCKER_HOST }}
-          export docker_reponame=${{ secrets.DOCKER_REPO }}
-          
-          cd docker/
-          bash create_docker_image.sh "$CORE_SERVER_TAG"
-
-  test:   
-    name: Run DB Tests
-    needs: build
+          set -Eeuo pipefail
+ 
+          echo "Building core-server image for: ${CORE_SERVER_TAG}"
+ 
+          export CORE_SERVER_TAG
+          export docker_username
+          export docker_reponame
+ 
+          bash create_docker_image.sh "${CORE_SERVER_TAG}"
+ 
+ 
+  # --------------------------------------------------
+  # TEST
+  # --------------------------------------------------
+ 
+  test:
+    name: Run DB Tests - ${{ matrix.db }}
+    needs: [build]
     runs-on: ubuntu-latest
     environment: dev
-    
+
     strategy:
       fail-fast: false # Prevents one failing DB test from cancelling the others
       matrix:
         db: [mssql, pg, oracle]
 
+    env:
+      CORE_TAG: ${{ github.ref_name }}
+      DATABASE_BRANCH: ${{ inputs.database_image_branch || 'master' }}
+      docker_username: ${{ secrets.DOCKER_HOST }}
+      docker_reponame: ${{ secrets.DOCKER_REPO }}
+ 
     steps:
-      # Checkout the target test repository directly to save time writing clone scripts
       - name: Checkout Test Repository
         uses: actions/checkout@v4
         with:
           repository: i2b2/i2b2-docker
           path: i2b2-docker
-
+ 
       - name: Login to Docker Registry
-        uses: docker/login-action@v2
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_HOST }}
-          password: ${{ secrets.DOCKER_LOGIN_TOKEN }}          
+          password: ${{ secrets.DOCKER_LOGIN_TOKEN }}
           
       - name: Run Test Cases
+        working-directory: i2b2-docker/${{ matrix.db }}
         run: |
-          set -e
-          cd i2b2-docker/${{ matrix.db }}
-
-          export docker_username=${{ secrets.DOCKER_HOST }}
-          export docker_reponame=${{ secrets.DOCKER_REPO }}
-
-          # We can pull the ref_name dynamically or pass it from the build job outputs
-          export core_tag=${{ github.ref_name }}
-          echo "Running ${{ matrix.db }} test cases for tag: $core_tag"
-          
-          bash test_case.sh "$core_tag" ${{ inputs.database_image_branch }}
+          set -Eeuo pipefail
+ 
+          core_tag="${CORE_TAG}"
+          safe_data_branch="${DATABASE_BRANCH//\//-}"
+ 
+          export core_tag
+          export docker_username
+          export docker_reponame
+ 
+          echo "Running ${{ matrix.db }} tests for tag: ${core_tag}"
+ 
+          bash test_case.sh "${core_tag}" "${safe_data_branch}"
+ 
+ 
+  # --------------------------------------------------
+  # DEPLOY
+  # --------------------------------------------------
+ 
+  deploy:
+    name: Deploy i2b2 on AlmaLinux Enclave VM
+ 
+    runs-on: [self-hosted, Linux, X64]
+ 
+    if: github.ref == 'refs/heads/master'
+ 
+    needs: [build]
+ 
+    environment: dev
+ 
+    concurrency:
+      group: i2b2-enclave-deployment
+      cancel-in-progress: false
+ 
+    env:
+      CORE_TAG: ${{ github.ref_name }}
+      WEBCLIENT_BRANCH: ${{ inputs.webclient_image_branch || 'main' }}
+      DATABASE_BRANCH: ${{ inputs.database_image_branch || 'master' }}
+      docker_username: ${{ secrets.DOCKER_HOST }}
+      docker_reponame: ${{ secrets.DOCKER_REPO }}
+ 
+    steps:
+      - name: Checkout Deployment Repository
+        uses: actions/checkout@v4
+        with:
+          repository: i2b2/i2b2-docker
+          path: i2b2-docker
+ 
+      - name: Login to Docker Registry
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HOST }}
+          password: ${{ secrets.DOCKER_LOGIN_TOKEN }}
+ 
+      - name: Deploy using Docker Compose
+        working-directory: i2b2-docker/pg
+        run: |
+          set -Eeuo pipefail
+ 
+          # Sanitize Docker image tags
+          safe_webclient_branch="${WEBCLIENT_BRANCH//\//-}"
+          safe_core_branch="${CORE_TAG//\//-}"
+          safe_data_branch="${DATABASE_BRANCH//\//-}"
+ 
+          # Define Docker images
+          image_prefix="${docker_username}/${docker_reponame}"
+ 
+          webclient_image="${image_prefix}:i2b2-webclient_${safe_webclient_branch}"
+          core_server_image="${image_prefix}:i2b2-core-server_${safe_core_branch}"
+          pgsql_image="${image_prefix}:i2b2-data-pgsql_${safe_data_branch}"
+ 
+          echo "Deploying i2b2 Docker images"
+ 
+          # Update Docker Compose image references
+          sed -i \
+            "s|i2b2/i2b2-webclient:\${I2B2_WEBCLIENT_TAG}|${webclient_image}|g" \
+            docker-compose.yml
+ 
+          sed -i \
+            "s|i2b2/i2b2-core-server:\${I2B2_CORE_SERVER_TAG}|${core_server_image}|g" \
+            docker-compose.yml
+ 
+          sed -i \
+            "s|i2b2/i2b2-data-pgsql:\${I2B2_DATA_PGSQL_TAG}|${pgsql_image}|g" \
+            docker-compose.yml
+ 
+          # Validate Docker Compose configuration
+          docker compose config --quiet
+ 
+          # Pull updated images
+          docker compose pull
+ 
+          # Deploy containers
+          docker compose up -d --remove-orphans
+ 
+          # Verify container status
+          docker compose ps
+ 
