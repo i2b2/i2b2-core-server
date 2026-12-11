@@ -119,7 +119,7 @@ jobs:
           echo "Running ${{ matrix.db }} tests for tag: ${core_tag}"
  
           bash test_case.sh "${core_tag}" "${safe_data_branch}"
-          
+
       - name: Collect i2b2 Test Reports
         if: always()
         run: |
@@ -166,7 +166,7 @@ jobs:
  
     if: github.ref == 'refs/heads/master'
  
-    needs: [build]
+    needs: [build, Test]
  
     environment: dev
  
