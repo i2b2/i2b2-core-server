@@ -103,7 +103,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKER_HOST }}
           password: ${{ secrets.DOCKER_LOGIN_TOKEN }}
-          
+
       - name: Run Test Cases
         working-directory: i2b2-docker/${{ matrix.db }}
         run: |
@@ -119,6 +119,40 @@ jobs:
           echo "Running ${{ matrix.db }} tests for tag: ${core_tag}"
  
           bash test_case.sh "${core_tag}" "${safe_data_branch}"
+          
+      - name: Collect i2b2 Test Reports
+        if: always()
+        run: |
+          mkdir -p "ci-logs/${{ matrix.db }}"
+
+          CONTAINER_ID=$(docker ps -aq --filter "name=i2b2-core-server" | head -n 1)
+
+          if [ -n "$CONTAINER_ID" ]; then
+            for cell in pm ontology crc workplace im; do
+              src="/opt/jboss/wildfly/i2b2-core-server/edu.harvard.i2b2.${cell}/test-reports"
+              dest="ci-logs/${{ matrix.db }}/${cell}"
+
+              if docker exec "$CONTAINER_ID" test -d "$src"; then
+                  mkdir -p "$dest"
+                  docker cp "$CONTAINER_ID:$src/." "$dest/"
+                  echo "Copied test reports for $cell"
+              else
+                  echo "Skipping $cell: test reports directory not found"
+              fi
+            done
+
+          else
+            echo "i2b2-core-server container not found"
+          fi
+
+      - name: Upload i2b2 Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: i2b2-test-reports-${{ matrix.db }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-logs/${{ matrix.db }}/
+          retention-days: 1
+          if-no-files-found: warn
  
  
   # --------------------------------------------------
