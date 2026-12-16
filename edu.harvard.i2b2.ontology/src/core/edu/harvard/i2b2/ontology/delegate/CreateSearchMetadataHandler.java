@@ -67,7 +67,7 @@ public class CreateSearchMetadataHandler extends RequestHandler {
 			return response;	
 		}
 
-		if(!Roles.getInstance().isRoleAdmin(projectInfo) || securityType.getUsername().equalsIgnoreCase("AGG_SERVICE_ACCOUNT")){
+		if(!Roles.getInstance().isRoleAdmin(projectInfo) && !securityType.getUsername().equalsIgnoreCase("AGG_SERVICE_ACCOUNT")){
 			String response = null;
 			responseMessageType = MessageFactory.doBuildErrorResponse(loadMsg.getMessageHeaderType(), "User does not have correct privileges");
 			response = MessageFactory.convertToXMLString(responseMessageType);

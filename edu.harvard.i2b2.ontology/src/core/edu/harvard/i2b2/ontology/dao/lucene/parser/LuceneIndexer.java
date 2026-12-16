@@ -352,7 +352,10 @@ public final class LuceneIndexer {
 				concept.setTablename( tableName.getTableCd() );
 				concept.setTooltip(resultSet.getString("c_tooltip"));
 				concept.setVisualattributes(resultSet.getString("c_visualattributes"));
-				concept.setTotalnum(resultSet.getInt("c_totalnum"));
+				if ((resultSet.getString("c_totalnum") != null))
+					concept.setTotalnum(resultSet.getInt("c_totalnum"));
+				else
+					concept.setTotalnum(-2);
 				
 				if (resultSet.getString("C_BASECODE") != null)
 					concept.setBasecode(resultSet.getString("C_BASECODE"));
