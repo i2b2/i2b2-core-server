@@ -55,11 +55,12 @@ public class PriviledgeSpringDao extends CRCDAO implements IPriviledgeDao {
 	@Override
 	public List<QtPriviledge> getPriviledgeByPluginId(String pluginId)
 			throws I2B2DAOException {
+		
 		String lookupSql = "select * from "
 				+ getDbSchemaName()
 				+ "qt_privilege where plugin_id = ? and protection_label_cd is NULL";
 		List<QtPriviledge> priviledgeRow = jdbcTemplate.query(lookupSql,
-				new Object[] { pluginId }, priviledgeMapper);
+				new Object[] { Integer.parseInt(pluginId) }, priviledgeMapper);
 		return priviledgeRow;
 	}
 
